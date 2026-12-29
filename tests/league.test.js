@@ -132,8 +132,31 @@ test("failed and regressing refreshes do not replace saved prices", () => {
   const good = sample([BASE, "2027-01-04"]);
   acceptMarket(s, good, REVEAL, "2027-01-04");
   const bad = structuredClone(good);
-  delete bad.quotes.A[BASE];
+  delete bad.quotes.SPY[BASE];
   assert.throws(() => acceptMarket(s, bad, REVEAL, "2027-01-04"));
   assert.throws(() => acceptMarket(s, sample([BASE]), REVEAL, "2027-01-04"));
   assert.deepEqual(s.market, good);
+});
+test("an isolated stale ticker does not freeze the league or mix split bases", () => {
+  const s = state([person("Jan")]);
+  acceptMarket(
+    s,
+    sample([BASE, "2027-01-04"], { A: [100, 120] }),
+    REVEAL,
+    "2027-01-04",
+  );
+  const dates = [BASE, "2027-01-04", "2027-01-05"];
+  const partial = sample(dates, { A: [50, 60, 65], B: [100, 100, 110] });
+  delete partial.quotes.A[BASE];
+  acceptMarket(s, partial, REVEAL, dates.at(-1));
+  assert.deepEqual(s.market.delayed, ["A"]);
+  assert.equal(score(s).board[0].value, 106000);
+  acceptMarket(
+    s,
+    sample(dates, { A: [50, 60, 65], B: [100, 100, 110] }),
+    REVEAL,
+    dates.at(-1),
+  );
+  assert.deepEqual(s.market.delayed, []);
+  assert.equal(score(s).board[0].value, 108000);
 });

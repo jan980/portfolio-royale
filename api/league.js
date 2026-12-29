@@ -75,6 +75,7 @@ function view(s, user, now) {
     draft: visible || null,
     ...scores,
     asOf: dates.at(-1),
+    delayed: visible ? s.market?.delayed : undefined,
     window,
     changes: window ? user.changes[window.date] : undefined,
     trades: visible ? s.trades : undefined,
@@ -131,7 +132,7 @@ export default async function handler(req, res) {
       if (job) {
         if (b.action === "market") {
           check(s.draft && now >= LOCK, "Draft has not locked.");
-          if (s.market?.dates.at(-1) !== END)
+          if (s.market?.dates.at(-1) !== END || s.market?.delayed?.length)
             acceptMarket(s, b.market, now, latestEligibleDate(new Date(now)));
           if (b.issue && /^2027-\d\d-\d\d$/.test(b.issue.date))
             s.issues[b.issue.date] ??= b.issue.links;
@@ -223,6 +224,7 @@ export default async function handler(req, res) {
           ready: !!s.draft,
           tickers: required(s, now),
           through: s.market?.dates.at(-1),
+          delayed: s.market?.delayed?.length || 0,
           catalog: !!(await read(catalogPath)),
         });
       return res.json(view(s, user, now));
@@ -234,11 +236,9 @@ export default async function handler(req, res) {
     if (e instanceof RuleError)
       return res.status(400).json({ error: e.message });
     console.error("League operation failed", e.name, e.code);
-    return res
-      .status(503)
-      .json({
-        error:
-          "League unavailable. Please retry. No confirmation means your change may be unsaved.",
-      });
+    return res.status(503).json({
+      error:
+        "League unavailable. Please retry. No confirmation means your change may be unsaved.",
+    });
   }
 }

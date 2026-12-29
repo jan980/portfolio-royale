@@ -128,7 +128,7 @@ async function prices(tickers, first, last) {
     throw Error("Unavailable benchmark. Keeping existing snapshot.");
   const dates = Object.keys(quotes.SPY).sort();
   if (Object.keys(quotes).length !== tickers.length)
-    throw Error("Missing market data. Keeping existing snapshot.");
+    console.warn("Some quotes were unavailable. Retrying on the next sync.");
   return { quotes, dates };
 }
 if (smoke) {
@@ -150,7 +150,7 @@ if (smoke) {
     await post("catalog", { items });
     console.log("Directory ready:", items.length);
   }
-  if (job.ready && job.through !== END) {
+  if (job.ready && (job.through !== END || job.delayed)) {
     const market = await prices(job.tickers, BASE, cutoff);
     const date = issueDate(now + 8 * 3600000);
     const links =
@@ -159,7 +159,12 @@ if (smoke) {
         : [];
     const issue = links.length ? { date, links } : undefined;
     const saved = await post("market", { market, issue });
-    console.log("Updated through", saved.through);
+    console.log(
+      "Updated through",
+      saved.through,
+      "pending series:",
+      saved.delayed,
+    );
     // A dated health receipt keeps scheduled workflows active without publishing picks.
     await import("node:fs/promises").then((fs) =>
       fs.writeFile("market-status.txt", saved.through.slice(0, 7) + "\n"),

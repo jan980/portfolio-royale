@@ -219,26 +219,18 @@ export function acceptMarket(state, market, now, cutoff) {
     (state.market?.dates || []).every((d) => dates.includes(d)),
     "Incomplete refresh",
   );
+  const good = (v) => Number.isFinite(v) && v > 0;
+  check(
+    dates.every((d) => good(quotes.SPY?.[d]) && good(quotes.QQQ?.[d])),
+    "Missing benchmark prices",
+  );
+  // Never splice two price bases. If a provider loses a previously saved
+  // observation, retain the entire verified series for that security.
   for (const ticker of required(state, now)) {
-    const entry = state.draft.picks.some(
-      (e) => e.pick && symbol(e.pick) === ticker,
-    )
-      ? BASE
-      : WINDOWS.find(
-          (w) =>
-            now >= w.lock &&
-            state.players.some((p) =>
-              p.changes[w.date]?.some((t) => t && symbol(t) === ticker),
-            ),
-        )?.date || BASE;
-    check(
-      dates.every(
-        (d) =>
-          d < entry ||
-          (Number.isFinite(quotes[ticker]?.[d]) && quotes[ticker][d] > 0),
-      ),
-      "Missing closing prices",
-    );
+    const saved = state.market?.quotes[ticker];
+    if (saved && Object.keys(saved).some((d) => !good(quotes[ticker]?.[d]))) {
+      quotes[ticker] = saved;
+    }
   }
   for (const w of WINDOWS)
     if (dates.at(-1) >= w.date)
@@ -248,4 +240,22 @@ export function acceptMarket(state, market, now, cutoff) {
       );
   state.market = market;
   advance(state, now);
+  // Only dates actually held matter. A former holding or an unsuccessful
+  // claim should never block later scores, even if it is delisted.
+  const delayed = new Set();
+  for (const event of state.draft.picks) {
+    let pick = event.pick;
+    for (const date of dates) {
+      if (pick && !good(quotes[symbol(pick)]?.[date]))
+        delayed.add(symbol(pick));
+      const change = state.trades[date]?.find(
+        (t) => t.name === event.name && t.index === event.round - 1,
+      );
+      if (change) {
+        pick = change.pick;
+        if (!good(quotes[symbol(pick)]?.[date])) delayed.add(symbol(pick));
+      }
+    }
+  }
+  state.market.delayed = [...delayed];
 }

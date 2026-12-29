@@ -74,7 +74,8 @@ function Rules() {
       </p>
       <p>
         <b>Saturday · 08:00 Berlin.</b> The weekly edition appears here. Scores
-        use completed US sessions. A delayed quote may delay the update.
+        use completed US sessions. If a quote is missing, scores stay
+        provisional at the last available value until the price returns.
       </p>
     </details>
   );
@@ -518,6 +519,9 @@ function Edition({ s, now }) {
     loser = ranks.at(-1);
   return (
     <section className="edition">
+      {!!s.delayed?.length && (
+        <p>Provisional · Missing prices for {s.delayed.join(", ")}</p>
+      )}
       <small>
         {displayDate(date)} · Through {displayDate(last.date)} · Weekly P/L
       </small>
@@ -585,16 +589,26 @@ function Season({ s, now, catalog, send, busy }) {
         <>
           <Swaps {...{ s, catalog, send, busy }} />
           <small>
-            {s.asOf === END
+            {s.asOf === END && !s.delayed?.length
               ? "Final · December 31, 2027"
               : s.asOf
                 ? "Closing prices · " + displayDate(s.asOf, { year: "numeric" })
                 : "Awaiting verified December 31 prices"}
           </small>
-          <h1>{s.asOf === END ? "Final standings" : "Leaderboard"}</h1>
+          <h1>
+            {s.asOf === END && !s.delayed?.length
+              ? "Final standings"
+              : "Leaderboard"}
+          </h1>
           {s.asOf && now - Date.parse(s.asOf) > 5 * day && s.asOf !== END && (
             <p role="status">
               Prices are delayed. Showing the last verified close.
+            </p>
+          )}
+          {!!s.delayed?.length && (
+            <p role="status">
+              Provisional standings. Missing prices for {s.delayed.join(", ")}.
+              Those slots keep their last verified value pending a refresh.
             </p>
           )}
           {!s.window && next && (
@@ -698,7 +712,7 @@ export default function League() {
       clock.current = next.now - Date.now();
       tick(next.now);
       set(next);
-      if (!quiet) warn("");
+      warn("");
       return true;
     } catch (e) {
       warn(e.message);
@@ -709,7 +723,7 @@ export default function League() {
     }
   }
   useEffect(() => {
-    send("read");
+    send("read", {}, true);
     const t = setInterval(() => tick(Date.now() + clock.current), 1000);
     return () => clearInterval(t);
   }, []);
@@ -732,7 +746,10 @@ export default function League() {
       refresh,
       Math.min(
         error ? 8000 : 180000,
-        Math.max(500, (boundary || Infinity) - s.now + 100),
+        Math.max(
+          500,
+          (boundary || Infinity) - (Date.now() + clock.current) + 100,
+        ),
       ),
     );
     const visible = () => {
