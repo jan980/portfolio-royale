@@ -1,0 +1,38 @@
+name: Portfolio Royale 2027
+on:
+  schedule:
+    - cron: '41 23 * * 1-5'
+    - cron: '12 4 * * 2-6'
+    - cron: '05 12,15 2 1 *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: league-2027
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/league-update.mjs
+        env:
+          MARKET_KEY: ${{ secrets.MARKET_KEY }}
+      - name: Record monthly freshness without player data
+        run: |
+          test -f market-status.txt || exit 0
+          git add market-status.txt
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "data: update 2027 market sync month"
+          git pull --rebase origin main
+          git push origin HEAD:main

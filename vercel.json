@@ -1,3 +1,7 @@
 {
-  "rewrites": [{ "source": "/2026", "destination": "/index.html" }]
+  "functions": { "api/league.js": { "regions": ["fra1"] } },
+  "rewrites": [
+    { "source": "/2026", "destination": "/index.html" },
+    { "source": "/2027", "destination": "/index.html" }
+  ]
 }

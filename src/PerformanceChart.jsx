@@ -5,14 +5,14 @@ import { PLAYER_COLORS, money, percent, displayDate } from "./lib/presentation.j
 
 const WIDTH = 800, HEIGHT = 260;
 
-export default function PerformanceChart({ history, selectedPlayer, liveMode }) {
+export default function PerformanceChart({ history, selectedPlayer, liveMode, series, colors = PLAYER_COLORS }) {
   const [range, setRange] = useState("All");
   const [hoverDate, setHoverDate] = useState(null);
   const [keyboardDate, setKeyboardDate] = useState(null);
-  const allPoints = useMemo(() => portfolioSeries(history, PLAYERS_DATA, BUDGET), [history]);
+  const allPoints = useMemo(() => series ?? portfolioSeries(history, PLAYERS_DATA, BUDGET), [history, series]);
   // Trading-session windows match the reference's 1M and 3M controls.
   const points = useMemo(() => range === "All" ? allPoints : allPoints.slice(range === "1M" ? -21 : -63), [allPoints, range]);
-  const names = Object.keys(PLAYERS_DATA);
+  const names = Object.keys(allPoints[0].values);
   const orderedNames = [...names.filter((name) => name !== selectedPlayer), selectedPlayer];
   const values = points.flatMap((point) => names.map((name) => point.values[name].returnPct));
   const min = Math.min(0, ...values) - 2;
@@ -25,7 +25,7 @@ export default function PerformanceChart({ history, selectedPlayer, liveMode }) 
   const index = inspecting ? selectedIndex : points.length - 1;
   const point = points[index];
   const selected = point.values[selectedPlayer];
-  const color = PLAYER_COLORS[selectedPlayer];
+  const color = colors[selectedPlayer];
 
   function inspectPointer(event) {
     const rect = event.currentTarget.getBoundingClientRect();

@@ -109,6 +109,7 @@ export default function App() {
       </header>
 
       <main className="main-content shell">
+        <a className="next-season" href="/2027">Portfolio Royale 2027 · Draft room →</a>
         <section className="hero">
           <h1>{phase === "final" ? "The 2026 results" : "Who's printing tendies and who's bag-holding?"}</h1>
           <p>6 friends, a paper $100k each, real yolo picks. Buy-in locked at Jan 2, 2026 close. Diamond hands only. 💎🙌🚀</p>

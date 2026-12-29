@@ -1,0 +1,139 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  advance,
+  draw,
+  validateList,
+  score,
+  validateChanges,
+  resolve,
+  acceptMarket,
+} from "../server/game.js";
+import { BASE, LOCK, REVEAL, WINDOWS, issueDate } from "../src/lib/rules.js";
+const choices = "A B C D E F G H I J K L M N O".split(" ");
+const catalog = new Set(choices);
+const person = (name, list = choices) => ({ name, list, changes: {} });
+const keepOrder = (n) => n - 1;
+const state = (players) => ({
+  players,
+  trades: {},
+  draft: draw(players, keepOrder),
+});
+const sample = (dates, moves = {}) => ({
+  dates,
+  quotes: Object.fromEntries(
+    [...choices, "SPY", "QQQ"].map((t) => [
+      t,
+      Object.fromEntries(dates.map((d, i) => [d, moves[t]?.[i] ?? 100])),
+    ]),
+  ),
+});
+
+test("Berlin deadlines and Saturday issues handle both clock changes", () => {
+  assert.equal(new Date(LOCK).toISOString(), "2027-01-02T12:00:00.000Z");
+  assert.equal(REVEAL - LOCK, 4 * 3600000);
+  assert.deepEqual(
+    WINDOWS.map((w) => w.prior),
+    ["2027-03-31", "2027-06-30", "2027-09-30"],
+  );
+  assert.equal(issueDate(Date.parse("2027-01-09T06:59Z")), "2027-01-02");
+  assert.equal(issueDate(Date.parse("2027-01-09T07:00Z")), "2027-01-09");
+  assert.equal(issueDate(Date.parse("2027-07-10T05:59Z")), "2027-07-03");
+  assert.equal(issueDate(Date.parse("2027-07-10T06:00Z")), "2027-07-10");
+});
+test("validation rejects unknown tickers and opposite sides in the same list", () => {
+  validateList(choices, catalog);
+  for (const bad of [["Z"], ["A", "-A"], [...choices, "K"], [{}], ["--B"]])
+    assert.throws(() => validateList(bad, catalog));
+});
+test("snake, privacy of unfinished entries, opposite sides and cash on exhaustion", () => {
+  const players = [
+    person("Jan"),
+    person("Filip", ["-A", ...choices.slice(1)]),
+    person("Nejc"),
+    person("Nil"),
+    person("Out", ["A"]),
+  ];
+  const d = draw(players, keepOrder);
+  assert.deepEqual(d.order, ["Jan", "Filip", "Nejc", "Nil"]);
+  assert.deepEqual(
+    d.picks.slice(0, 8).map((e) => e.name),
+    ["Jan", "Filip", "Nejc", "Nil", "Nil", "Nejc", "Filip", "Jan"],
+  );
+  assert.deepEqual(
+    d.picks.slice(0, 3).map((e) => e.pick),
+    ["A", "-A", "B"],
+  );
+  assert.equal(d.picks.filter((e) => !e.pick).length, 4);
+  assert.equal(new Set(d.picks.map((e) => e.pick).filter(Boolean)).size, 16);
+  const s = { players, trades: {} };
+  advance(s, LOCK - 1);
+  assert.equal(s.draft, undefined);
+  advance(s, LOCK);
+  const once = structuredClone(s.draft);
+  advance(s, REVEAL);
+  assert.deepEqual(s.draft, once);
+});
+test("returns include first session, short loss cannot rebound after a wipeout", () => {
+  const s = state([person("Jan", ["-A", ...choices.slice(1)])]);
+  s.market = sample([BASE, "2027-01-04", "2027-01-05", "2027-01-06"], {
+    A: [100, 80, 210, 50],
+    B: [100, 130, 130, 130],
+  });
+  const result = score(s);
+  assert.deepEqual(
+    result.points.map((p) => p.values.Jan.value),
+    [100000, 110000, 86000, 86000],
+  );
+  assert.equal(result.board[0].slots[0].value, 0);
+});
+test("full-value swaps, no pooling or occupied direction, no reroll after settlement", () => {
+  const s = state([person("Jan")]);
+  const w = WINDOWS[0];
+  s.market = sample([BASE, w.prior], { A: [100, 120] });
+  const slots = ["F", "G", "H", "I", "J"];
+  const { board } = score(s);
+  validateChanges(slots, board, "Jan", catalog);
+  assert.throws(() =>
+    validateChanges(["A", null, null, null, null], board, "Jan", catalog),
+  );
+  assert.throws(() =>
+    validateChanges(["-B", null, null, null, null], board, "Jan", catalog),
+  );
+  s.players[0].changes[w.date] = slots;
+  advance(s, w.lock);
+  assert.equal(s.trades[w.date].length, 5);
+  s.market = sample([BASE, w.prior, w.date, "2027-04-02"], {
+    A: [100, 120, 130, 10],
+    F: [100, 100, 100, 110],
+  });
+  advance(s, w.lock + 1);
+  const result = score(s);
+  assert.equal(result.board[0].slots[0].amount, 26000);
+  assert.equal(result.board[0].value, 108600);
+  assert.equal(result.points[2].values.Jan.value, 106000);
+});
+test("two competing replacements snake from lowest score, losing slots stay put", () => {
+  const s = state([person("Jan"), person("Nejc")]);
+  const w = WINDOWS[0];
+  s.market = sample([BASE, w.prior], { A: [100, 125] });
+  for (const p of s.players) p.changes[w.date] = ["K", "L", null, null, null];
+  const changes = resolve(s, w, score(s).board);
+  assert.deepEqual(
+    changes.map((r) => [r.name, r.pick]),
+    [
+      ["Nejc", "K"],
+      ["Jan", "L"],
+    ],
+  );
+});
+test("failed and regressing refreshes do not replace saved prices", () => {
+  const s = state([person("Jan")]);
+  const good = sample([BASE, "2027-01-04"]);
+  acceptMarket(s, good, REVEAL, "2027-01-04");
+  const bad = structuredClone(good);
+  delete bad.quotes.A[BASE];
+  assert.throws(() => acceptMarket(s, bad, REVEAL, "2027-01-04"));
+  assert.throws(() => acceptMarket(s, sample([BASE]), REVEAL, "2027-01-04"));
+  assert.deepEqual(s.market, good);
+});

@@ -1,0 +1,251 @@
+import { randomInt } from "node:crypto";
+import { BASE, END, LOCK, WINDOWS, symbol } from "../src/lib/rules.js";
+
+export class RuleError extends Error {}
+export function check(ok, msg) {
+  if (!ok) throw new RuleError(msg);
+}
+
+export function draw(players, rand = randomInt) {
+  const order = players.filter((p) => p.list.length >= 10).map((p) => p.name);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = rand(i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const picks = [],
+    taken = new Set();
+  for (let round = 1; round <= 5; round++) {
+    for (const name of round % 2 ? order : [...order].reverse()) {
+      const list = players.find((p) => p.name === name).list;
+      const pick = list.find((p) => !taken.has(p)) || null;
+      if (pick) taken.add(pick);
+      picks.push({ name, round, pick });
+    }
+  }
+  return { order, picks };
+}
+
+export function validateList(list, catalog) {
+  check(Array.isArray(list) && list.length <= 15, "Rank up to 15 picks.");
+  check(
+    list.every(
+      (p) =>
+        typeof p === "string" &&
+        /^-?[A-Z]{1,6}(?:-[A-Z])?$/.test(p) &&
+        catalog.has(symbol(p)),
+    ),
+    "Choose a stock or ETF from the list.",
+  );
+  check(
+    new Set(list.map(symbol)).size === list.length,
+    "Choose each ticker only once.",
+  );
+}
+export function validateChanges(changes, board, name, catalog) {
+  check(
+    Array.isArray(changes) && changes.length === 5,
+    "Use one replacement per slot.",
+  );
+  const own = board.find((p) => p.name === name);
+  check(own, "You didn't enter this draft.");
+  validateList(
+    changes.filter((p) => p !== null),
+    catalog,
+  );
+  const occupied = new Set(
+    board.flatMap((p) => p.slots.map((s) => s.pick)).filter(Boolean),
+  );
+  changes.forEach((p, i) => {
+    if (p === null) return;
+    check(!occupied.has(p), "That direction is already held.");
+    check(
+      !own.slots.some(
+        (slot, j) => i !== j && slot.pick && symbol(slot.pick) === symbol(p),
+      ),
+      "That ticker is in another slot.",
+    );
+    check(own.slots[i].value > 0, "A wiped-out position cannot be replaced.");
+  });
+  const next = own.slots.map((s, i) => changes[i] || s.pick).filter(Boolean);
+  check(
+    new Set(next.map(symbol)).size === next.length,
+    "You can't hold the same ticker twice.",
+  );
+}
+
+function cents(value) {
+  return Math.round(value * 100) / 100;
+}
+const total = (p) => cents(p.slots.reduce((a, s) => a + s.value, 0));
+const slot = (pick, amount, entry, date) => ({
+  pick,
+  amount,
+  entry,
+  date,
+  value: amount,
+  price: entry,
+});
+
+// Recompute on a single split-adjusted basis. Trades persist as slot changes,
+// so neither a split nor a new closing price can ever rerun a claim contest.
+export function score(state) {
+  const { order, picks } = state.draft;
+  const { quotes = {}, dates = [] } = state.market || {};
+  const price = (p, d) => (p ? quotes[symbol(p)]?.[d] : null);
+  const players = order.map((name) => ({
+    name,
+    slots: picks
+      .filter((e) => e.name === name)
+      .map(({ pick }) => slot(pick, 20000, price(pick, BASE), BASE)),
+  }));
+  const points = [];
+  for (const date of dates.length ? dates : [BASE]) {
+    for (const player of players) {
+      for (const s of player.slots) {
+        const close = price(s.pick, date);
+        if (!s.entry || !close || s.value === 0) continue;
+        s.price = close;
+        const ratio = close / s.entry;
+        s.value = Math.max(
+          0,
+          s.amount * (s.pick.startsWith("-") ? 2 - ratio : ratio),
+        );
+        if (s.value === 0) {
+          s.closed = date;
+          s.pick = null;
+        }
+      }
+    }
+    for (const trade of state.trades?.[date] || []) {
+      const slots = players.find((p) => p.name === trade.name).slots;
+      slots[trade.index] = slot(
+        trade.pick,
+        slots[trade.index].value,
+        price(trade.pick, date),
+        date,
+      );
+    }
+    points.push({
+      date,
+      values: Object.fromEntries(
+        players.map((p) => {
+          const value = total(p);
+          return [p.name, { value, returnPct: (value / 100000 - 1) * 100 }];
+        }),
+      ),
+    });
+  }
+  const board = players
+    .map((p) => ({ ...p, value: total(p) }))
+    .sort((a, b) => b.value - a.value);
+  return { board, points };
+}
+
+// Worst to first, one request per player per pass. Ties use reverse draft order.
+// Requests are ranked by slot number. A missed swap leaves its old holding intact.
+export function resolve(state, w, board) {
+  const results = [],
+    taken = new Set(board.flatMap((p) => p.slots.map((s) => s.pick)));
+  const queues = board
+    .slice()
+    .reverse()
+    .map((p) => ({
+      name: p.name,
+      requests: (
+        state.players.find((u) => u.name === p.name).changes[w.date] || []
+      )
+        .map((pick, index) => ({ index, pick }))
+        .filter((x) => x.pick),
+    }));
+  for (let pass = 0; pass < 5; pass++) {
+    for (const { name, requests } of pass % 2
+      ? [...queues].reverse()
+      : queues) {
+      const request = requests[pass];
+      if (
+        !request ||
+        taken.has(request.pick) ||
+        board.find((p) => p.name === name).slots[request.index].value <= 0
+      )
+        continue;
+      results.push({ name, ...request });
+      taken.add(request.pick);
+    }
+  }
+  return results;
+}
+
+export function advance(state, now) {
+  if (now < LOCK) return;
+  state.draft ??= draw(state.players);
+  for (const w of WINDOWS) {
+    if (
+      now < w.lock ||
+      state.trades[w.date] ||
+      !state.market?.dates.includes(w.prior)
+    )
+      continue;
+    const before = {
+      ...state,
+      market: {
+        ...state.market,
+        dates: state.market.dates.filter((d) => d < w.date),
+      },
+    };
+    state.trades[w.date] = resolve(state, w, score(before).board);
+  }
+}
+export function required(state, now) {
+  const symbols = new Set(["SPY", "QQQ"]);
+  for (const event of state.draft?.picks || [])
+    if (event.pick) symbols.add(symbol(event.pick));
+  for (const w of WINDOWS)
+    if (now >= w.lock)
+      for (const player of state.players)
+        for (const p of player.changes[w.date] || [])
+          if (p) symbols.add(symbol(p));
+  return [...symbols];
+}
+export function acceptMarket(state, market, now, cutoff) {
+  const { quotes, dates } = market;
+  check(
+    dates?.[0] === BASE &&
+      dates.at(-1) <= END &&
+      dates.at(-1) <= cutoff &&
+      dates.every((d, i) => !i || d > dates[i - 1]),
+    "Invalid session dates",
+  );
+  check(
+    (state.market?.dates || []).every((d) => dates.includes(d)),
+    "Incomplete refresh",
+  );
+  for (const ticker of required(state, now)) {
+    const entry = state.draft.picks.some(
+      (e) => e.pick && symbol(e.pick) === ticker,
+    )
+      ? BASE
+      : WINDOWS.find(
+          (w) =>
+            now >= w.lock &&
+            state.players.some((p) =>
+              p.changes[w.date]?.some((t) => t && symbol(t) === ticker),
+            ),
+        )?.date || BASE;
+    check(
+      dates.every(
+        (d) =>
+          d < entry ||
+          (Number.isFinite(quotes[ticker]?.[d]) && quotes[ticker][d] > 0),
+      ),
+      "Missing closing prices",
+    );
+  }
+  for (const w of WINDOWS)
+    if (dates.at(-1) >= w.date)
+      check(
+        dates.includes(w.prior) && dates.includes(w.date),
+        "Missing reshuffle date",
+      );
+  state.market = market;
+  advance(state, now);
+}

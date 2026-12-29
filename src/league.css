@@ -1,0 +1,431 @@
+.next-season {
+  display: inline-block;
+  font-size: 14px;
+  margin-bottom: 22px;
+  text-underline-offset: 4px;
+}
+.league {
+  --muted: #6b6862;
+  --line: #e4e0d8;
+  --soft: #f1eee7;
+  --green: #206441;
+  font-size: 15px;
+  line-height: 1.55;
+  padding-bottom: 40px;
+  font-variant-numeric: tabular-nums;
+}
+.league header,
+.league nav,
+.league footer,
+.league .line,
+.league .tools,
+.league .between {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.league header,
+.league footer {
+  padding: 24px 0;
+  flex-wrap: wrap;
+}
+.league header {
+  border-bottom: 1px solid var(--line);
+}
+.league .wordmark {
+  text-decoration: none;
+}
+.league .wordmark span:last-child {
+  font-weight: 400;
+  color: var(--muted);
+}
+.league nav,
+.league footer {
+  font-size: 13px;
+  color: var(--muted);
+}
+.league main {
+  padding-block: 52px;
+}
+.league p {
+  margin: 10px 0 20px;
+  color: var(--muted);
+  max-width: 65ch;
+}
+.league h1,
+.league .edition h2 {
+  font:
+    400 clamp(44px, 6.6vw, 72px)/1.03 "Instrument Serif",
+    serif;
+  letter-spacing: -0.02em;
+  margin: 10px 0 18px;
+  text-wrap: balance;
+}
+.league h2 {
+  margin: 12px 0;
+}
+.league small {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--green);
+  text-transform: uppercase;
+}
+.league .entry,
+.league .split {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 7%;
+  align-items: start;
+}
+.league .split {
+  grid-template-columns: minmax(0, 1.58fr) minmax(0, 1fr);
+  gap: 5%;
+  margin-top: 30px;
+}
+.league .entry h1 {
+  font-size: clamp(64px, 8.4vw, 92px);
+  line-height: 0.96;
+}
+.league .entry > div > p {
+  font-size: 17px;
+}
+.league .dates {
+  margin: 30px 0 12px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px 20px;
+  font-size: 14px;
+}
+.league form,
+.league aside {
+  background: var(--soft);
+  border-radius: 16px;
+  padding: 24px;
+}
+.league aside {
+  margin: 0 0 24px;
+}
+.league form h2,
+.league aside h2 {
+  margin-top: 0;
+}
+.league label,
+.league form p,
+.league aside p,
+.league .between span,
+.league .rules {
+  font-size: 14px;
+}
+.league label {
+  display: block;
+  margin: 16px 0;
+  font-weight: 500;
+}
+.league input {
+  width: 100%;
+  border: 1px solid #d6d1c9;
+  background: #fff;
+  border-radius: 9px;
+  padding: 13px 12px;
+  font:
+    400 16px Geist,
+    sans-serif;
+  color: inherit;
+  margin-top: 5px;
+}
+.league button:where(:not(.range-controls button)) {
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: #faf9f6;
+  min-height: 40px;
+  padding: 7px 12px;
+  font-weight: 500;
+  font-size: 14px;
+}
+.league button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.league button:where(:not(:disabled)):hover {
+  background: #e8e4dc;
+}
+.league button.ink,
+.league .tools button[aria-pressed="true"] {
+  background: #1c1b19;
+  color: #fff;
+  border-color: #1c1b19;
+}
+.league button.ink:hover,
+.league .tools button[aria-pressed="true"]:hover {
+  background: #35342f;
+}
+.league form button {
+  width: 100%;
+  margin-top: 6px;
+  min-height: 46px !important;
+}
+.league button.plain,
+.league button.link {
+  background: none;
+  border: none;
+  color: var(--muted);
+  padding: 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.league .line {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  gap: 6px;
+  min-height: 49px;
+  flex-wrap: wrap;
+}
+.league .line > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.league .company,
+.league .line .pick,
+.league .line:first-child > b {
+  flex: 1;
+}
+.league .company div,
+.league .num {
+  font-size: 13px;
+  color: var(--muted);
+}
+.league .num {
+  width: 20px;
+}
+.league .pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.league .pick span {
+  font:
+    500 12px Geist,
+    sans-serif;
+  padding: 3px 6px;
+  border-radius: 5px;
+  letter-spacing: 0;
+}
+.league .long {
+  color: #1f6944;
+  background: #e1eee3;
+}
+.league .short {
+  color: #a5362c;
+  background: #f6e5df;
+}
+.league .ticks {
+  display: flex;
+  gap: 3px;
+  margin: 0 0 15px;
+}
+.league .ticks i {
+  flex: 1;
+  background: #e8e5de;
+  height: 5px;
+  border-radius: 2px;
+}
+.league .ticks i.filled {
+  background: var(--green);
+}
+.league .ticks i:nth-child(10) {
+  margin-right: 5px;
+}
+.league details {
+  border-block-start: 1px solid var(--line);
+  padding: 18px 0;
+}
+.league summary {
+  font-weight: 500;
+  cursor: pointer;
+}
+.league [role="alert"] {
+  position: sticky;
+  top: 4px;
+  padding: 12px;
+  background: #ffe8df;
+  color: #8e2921;
+  z-index: 2;
+}
+.league .tools {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin-bottom: 32px;
+}
+.league .gridboard > div {
+  display: grid;
+  grid-template-columns: 1.2fr repeat(5, 1fr);
+  align-items: stretch;
+  border-bottom: 1px solid var(--line);
+}
+.league .gridboard > div > * {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 12px 2px;
+  text-align: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.league .gridboard .pick {
+  justify-content: center;
+  gap: 4px;
+}
+.league .latest {
+  background: #e0efde;
+}
+.league button.standing {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 22px 1fr auto 78px;
+  text-align: right;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 16px 6px;
+  font-size: 16px;
+}
+.league button.standing b:first-of-type {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.league button.standing[aria-pressed="true"] {
+  background: var(--soft);
+}
+.league .performance-section {
+  margin: 30px 0 50px;
+}
+.league .edition h2 {
+  border-block: 3px double;
+  padding: 16px 0;
+  text-align: center;
+  font-size: clamp(40px, 6vw, 58px);
+}
+.league .edition h3 {
+  font:
+    400 32px/1.1 "Instrument Serif",
+    serif;
+  margin: 28px 0;
+}
+@media (max-width: 700px) {
+  .league {
+    padding-inline: 16px;
+    font-size: 14px;
+  }
+  .league header {
+    padding: 14px 0;
+  }
+  .league main {
+    padding-block: 28px;
+  }
+  .league .entry,
+  .league .split {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  .league .dates {
+    margin: 12px 0 6px;
+    gap: 6px 12px;
+    font-size: 13px;
+  }
+  .league form,
+  .league aside {
+    padding: 16px;
+  }
+  .league .line button {
+    padding: 5px 9px;
+    min-height: 44px;
+  }
+  .league .line .pick {
+    gap: 4px;
+  }
+  .league .gridboard > div {
+    font-size: 11px;
+    grid-template-columns: 1.1fr repeat(5, 1fr);
+  }
+  .league .gridboard .pick span {
+    font-size: 10px;
+    padding: 2px 3px;
+  }
+  .league .tools {
+    gap: 5px;
+  }
+  .league .tools button {
+    padding: 7px;
+    font-size: 13px;
+  }
+  .league button.standing {
+    font-size: 14px;
+    grid-template-columns: 14px 1fr auto 61px;
+  }
+  .league .line {
+    gap: 4px;
+  }
+  .league .num {
+    width: 15px;
+  }
+  .league .entry h1 {
+    font-size: 52px;
+  }
+  .league .entry h1 br {
+    display: none;
+  }
+  .league .entry h1 br:after {
+    content: " ";
+  }
+}
+.league .line button.long {
+  background: #e1eee3;
+}
+.league .line button.short {
+  background: #f6e5df;
+}
+.league .line button:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.league .line .pick {
+  min-width: 76px;
+}
+.league .line .pick b {
+  white-space: nowrap;
+}
+.league .line .pick span {
+  white-space: nowrap;
+}
+.league nav button.plain {
+  font-size: 13px;
+}
+.league h1 .pick b {
+  font-weight: 400;
+}
+.league h1 .pick span {
+  font-size: 16px;
+}
+.league .company {
+  overflow-wrap: anywhere;
+}
+.league .entry h1 br {
+  display: initial;
+}
+.league .entry h1 br:after {
+  content: none;
+}
+.league .gridboard > div:first-child {
+  color: #6b6862;
+}
+.league .gridboard > div:not(:first-child) > :first-child {
+  justify-content: flex-start;
+  text-align: left;
+}
+.league .line .num {
+  flex-shrink: 0;
+}

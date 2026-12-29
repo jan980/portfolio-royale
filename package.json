@@ -11,13 +11,18 @@
     "history:update": "node scripts/update-history.mjs"
   },
   "dependencies": {
+    "@vercel/blob": "^3.0.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.2.0",
+    "fast-xml-parser": "^5.12.2",
+    "prettier": "^3.10.3",
     "vite": "^5.0.0",
     "yahoo-finance2": "^4.0.5"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  }
 }
