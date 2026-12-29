@@ -1,5 +1,13 @@
 import { randomInt } from "node:crypto";
-import { BASE, END, LOCK, WINDOWS, symbol } from "../src/lib/rules.js";
+import {
+  BASE,
+  END,
+  LOCK,
+  WINDOWS,
+  symbol,
+  canFill,
+  indexMark,
+} from "../src/lib/rules.js";
 
 export class RuleError extends Error {}
 export function check(ok, msg) {
@@ -23,6 +31,40 @@ export function draw(players, rand = randomInt) {
     }
   }
   return { order, picks };
+}
+
+// Keep the draw immutable. Only the starting holdings include later claims.
+function startingPicks(state) {
+  return (state.draft?.picks || []).map((event) => {
+    if (event.pick) return event;
+    return (
+      state.fills?.find(
+        (f) => f.name === event.name && f.round === event.round,
+      ) ?? event
+    );
+  });
+}
+export function fillEmpty(state, name, pick, catalog, now) {
+  check(
+    canFill(state.draft, now),
+    "Empty slots can only be filled after the reveal and before January 3 at 18:00 Berlin.",
+  );
+  validateList([pick], catalog);
+  const picks = startingPicks(state);
+  const slot = picks.find((event) => event.name === name && !event.pick);
+  check(slot, "You have no empty draft slots.");
+  check(
+    !picks.some((p) => p.pick === pick),
+    "Someone already took that direction. Choose another pick.",
+  );
+  check(
+    !picks.some(
+      (p) => p.name === name && p.pick && symbol(p.pick) === symbol(pick),
+    ),
+    "You already hold this ticker.",
+  );
+  state.fills ??= [];
+  state.fills.push({ name, round: slot.round, pick, at: now });
 }
 
 export function validateList(list, catalog) {
@@ -89,7 +131,8 @@ const slot = (pick, amount, entry, date) => ({
 // Recompute on a single split-adjusted basis. Trades persist as slot changes,
 // so neither a split nor a new closing price can ever rerun a claim contest.
 export function score(state) {
-  const { order, picks } = state.draft;
+  const { order } = state.draft;
+  const picks = startingPicks(state);
   const { quotes = {}, dates = [] } = state.market || {};
   const price = (p, d) => (p ? quotes[symbol(p)]?.[d] : null);
   const players = order.map((name) => ({
@@ -127,6 +170,7 @@ export function score(state) {
     }
     points.push({
       date,
+      benchmark: indexMark(quotes.SPY, date),
       values: Object.fromEntries(
         players.map((p) => {
           const value = total(p);
@@ -197,7 +241,7 @@ export function advance(state, now) {
 }
 export function required(state, now) {
   const symbols = new Set(["SPY", "QQQ"]);
-  for (const event of state.draft?.picks || [])
+  for (const event of startingPicks(state))
     if (event.pick) symbols.add(symbol(event.pick));
   for (const w of WINDOWS)
     if (now >= w.lock)
@@ -243,7 +287,7 @@ export function acceptMarket(state, market, now, cutoff) {
   // Only dates actually held matter. A former holding or an unsuccessful
   // claim should never block later scores, even if it is delisted.
   const delayed = new Set();
-  for (const event of state.draft.picks) {
+  for (const event of startingPicks(state)) {
     let pick = event.pick;
     for (const date of dates) {
       if (pick && !good(quotes[symbol(pick)]?.[date]))

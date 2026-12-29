@@ -3,7 +3,10 @@ import {
   LOCK,
   REVEAL,
   PACE,
-  BASE,
+  FIRST_PICK,
+  FILL_END,
+  canFill,
+  revealEnd,
   END,
   WINDOWS,
   berlin,
@@ -51,14 +54,17 @@ function Rules() {
       <p>
         <b>$100,000 each.</b> Five $20,000 slots. One long and one short per
         ticker across the league, held by different people. US-listed stocks and
-        ETFs only. An exhausted list leaves cash until the next window.
+        ETFs only. If your list runs out, fill empty slots after the reveal
+        until January 3 at 18:00 Berlin. First confirmed claim wins. Anything
+        unfilled stays cash until April.
       </p>
       <p>
         <b>Scoring.</b> December 31, 2026 close through December 31, 2027 close.
         A long earns the price change, a short earns its opposite from entry. A
         short that hits zero at a daily close stays at zero. No fees, dividends,
         interest or daily rebalancing. Splits are adjusted. Highest value wins.
-        Exact ties share the win.
+        Exact ties share the win. The S&P 500 comparison tracks $100,000 in SPY.
+        It has no rank and does not reserve a pick.
       </p>
       <p>
         <b>April 1, July 1 and October 1.</b> Requests open one week before each
@@ -171,6 +177,7 @@ function Pick({ pick }) {
 }
 function Search({ catalog, selected, occupied = [], add, busy }) {
   const [query, setQuery] = useState("");
+  const field = useRef(null);
   const q = query.trim().toUpperCase().replaceAll(".", "-");
   const results = q
     ? catalog
@@ -185,6 +192,10 @@ function Search({ catalog, selected, occupied = [], add, busy }) {
   return (
     <div className="search">
       <input
+        ref={field}
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
         aria-label="Find a stock or ETF"
         placeholder={
           catalog.length ? "Find a ticker or company…" : "Loading tickers…"
@@ -204,14 +215,22 @@ function Search({ catalog, selected, occupied = [], add, busy }) {
             <button
               className={prefix ? "short" : "long"}
               key={prefix}
+              aria-label={
+                label(prefix + t) +
+                (occupied.includes(prefix + t) ? " taken" : "")
+              }
               disabled={
                 busy || selected.includes(t) || occupied.includes(prefix + t)
               }
               onClick={async () => {
-                if (await add(prefix + t)) setQuery("");
+                if (await add(prefix + t)) {
+                  setQuery("");
+                  field.current?.focus({ preventScroll: true });
+                }
               }}
             >
               {prefix ? "Short" : "Long"}
+              {occupied.includes(prefix + t) ? " · taken" : ""}
             </button>
           ))}
         </div>
@@ -232,8 +251,8 @@ function ListEditor({ s, send, busy, catalog }) {
       <small>January 2 · 13:00 Berlin deadline</small>
       <h1>Your draft list</h1>
       <p>
-        Rank 10–15 picks. Each turn takes your highest available choice. Only
-        you can see your list.
+        Choose Long or Short, then rank your picks with the arrows. Your list is
+        private. Each turn takes your highest available pick.
       </p>
       <div className="split">
         <section>
@@ -301,8 +320,9 @@ function ListEditor({ s, send, busy, catalog }) {
             </div>
           ))}
           <p>
-            Changes save as you go. Fewer than 10 picks at the deadline means
-            sitting out the season.
+            {n >= 10
+              ? "You’re in. Extra choices are optional. Edit until the deadline."
+              : "Every pick saves automatically. You need 10 to enter."}
           </p>
         </section>
         <Roster s={s} />
@@ -341,16 +361,54 @@ function Replay({ s, now, live, close }) {
   const [step, setStep] = useState(1),
     [playing, play] = useState(false);
   const count = live
-    ? Math.min(picks.length, Math.floor((now - REVEAL) / PACE) + 1)
+    ? Math.max(
+        0,
+        Math.min(picks.length, Math.floor((now - FIRST_PICK) / PACE) + 1),
+      )
     : step;
   const current = picks[count - 1];
+  const board = useRef(null);
+  useEffect(() => {
+    const grid = board.current;
+    const active = grid?.querySelector(".latest");
+    if (!active) return;
+    const header = grid.firstElementChild.offsetHeight;
+    const top = active.offsetTop,
+      bottom = top + active.offsetHeight;
+    if (
+      top < grid.scrollTop + header ||
+      bottom > grid.scrollTop + grid.clientHeight
+    )
+      grid.scrollTop =
+        top - (grid.clientHeight - header - active.offsetHeight) / 2 - header;
+  }, [count]);
   useEffect(() => {
     if (!live && playing && step < picks.length) {
       const t = setTimeout(() => setStep(step + 1), 1800);
       return () => clearTimeout(t);
     }
   }, [playing, step, live, picks.length]);
-  if (!current) return null;
+  if (!current)
+    return (
+      <section>
+        <small>
+          Live draw · Round one starts in {Math.ceil((FIRST_PICK - now) / 1000)}
+          s
+        </small>
+        <h1>Picking order</h1>
+        <ol className="order">
+          {order.map((name) => (
+            <li key={name}>{name}</li>
+          ))}
+        </ol>
+      </section>
+    );
+  const rival =
+    current.pick &&
+    picks
+      .slice(0, count - 1)
+      .find((p) => p.pick && symbol(p.pick) === symbol(current.pick));
+  const openSlots = picks.slice(0, count).filter((p) => !p.pick).length;
   return (
     <section>
       <small>
@@ -358,12 +416,37 @@ function Replay({ s, now, live, close }) {
         Pick {count} of {picks.length}
       </small>
       <h1 aria-live="polite">
-        {current.name} takes <Pick pick={current.pick} />
+        {current.name}{" "}
+        {current.pick ? (
+          <>
+            takes <Pick pick={current.pick} />
+          </>
+        ) : (
+          "has an open slot"
+        )}
       </h1>
+      {rival && (
+        <div className="matchup">
+          {rival.name} went {rival.pick.startsWith("-") ? "short" : "long"} on{" "}
+          {symbol(rival.pick)}. Now it’s {current.name} vs. {rival.name}.
+        </div>
+      )}
+      {!current.pick && (
+        <div className="matchup">
+          The list ran out. This $20,000 slot was left open for a follow-up
+          pick.
+        </div>
+      )}
       <p>
-        {picks[count] ? "Up next · " + picks[count].name : "Draft complete"}
+        {picks[count]
+          ? "Up next · " + picks[count].name
+          : "Draft complete · " +
+            (picks.length - openSlots) +
+            " picks · " +
+            openSlots +
+            " open slots"}
       </p>
-      <div className="ticks">
+      <div className="ticks replay-progress">
         {picks.map((_, i) => (
           <i className={i < count ? "filled" : ""} key={i} />
         ))}
@@ -396,12 +479,27 @@ function Replay({ s, now, live, close }) {
           >
             Next
           </button>
+          <button
+            onClick={() => {
+              play(false);
+              setStep(picks.length);
+            }}
+            disabled={step === picks.length}
+          >
+            Finish
+          </button>
           <button className="ink" onClick={close}>
             Standings
           </button>
         </div>
       )}
-      <div className="gridboard">
+      <div
+        ref={board}
+        className="gridboard"
+        role="region"
+        aria-label="Draft picks in order"
+        tabIndex={0}
+      >
         <div>
           <span>Round</span>
           {[1, 2, 3, 4, 5].map((r) => (
@@ -418,13 +516,60 @@ function Replay({ s, now, live, close }) {
               .filter((p) => p.name === name)
               .map((p) => (
                 <div key={p.round} className={p === current ? "latest" : ""}>
-                  {picks.indexOf(p) < count ? <Pick pick={p.pick} /> : "·"}
+                  {picks.indexOf(p) < count ? (
+                    p.pick ? (
+                      <Pick pick={p.pick} />
+                    ) : (
+                      "Open"
+                    )
+                  ) : (
+                    "·"
+                  )}
                 </div>
               ))}
           </div>
         ))}
       </div>
     </section>
+  );
+}
+function OpenSlots({ s, now, catalog, busy, send }) {
+  const own = s.board.find((p) => p.name === s.name);
+  if (!own || !canFill(s.draft, now)) return null;
+  const empty = own.slots.filter((slot) => !slot.pick).length;
+  if (!empty) return null;
+  const occupied = s.board
+    .flatMap((p) => p.slots.map((slot) => slot.pick))
+    .filter(Boolean);
+  return (
+    <aside>
+      <small>Until January 3 · 18:00 Berlin</small>
+      <h2>
+        {empty} open {empty === 1 ? "slot" : "slots"} · {money(20000 * empty)}
+      </h2>
+      <p>
+        Your list ran out. Choose any available direction. First confirmed claim
+        wins. Unfilled slots stay in cash until April.
+      </p>
+      <Search
+        {...{ catalog, busy, occupied }}
+        selected={own.slots
+          .filter((slot) => slot.pick)
+          .map((slot) => symbol(slot.pick))}
+        add={(pick) =>
+          confirm(
+            "Lock in " +
+              label(pick) +
+              " for $20,000? You can change it in April.",
+          )
+            ? send("fill", { pick, revision: s.revision })
+            : false
+        }
+      />
+      <p role="status">
+        {busy ? "Saving…" : "Each confirmed pick fills one $20,000 slot."}
+      </p>
+    </aside>
   );
 }
 function Swaps({ s, catalog, busy, send }) {
@@ -499,24 +644,89 @@ function Swaps({ s, catalog, busy, send }) {
   );
 }
 function Edition({ s, now }) {
+  const [copied, status] = useState("");
   const date = [issueDate(now), "2028-01-01"].sort()[0];
   if (date < "2027-01-09")
     return <p>First Saturday edition · January 9 at 08:00 Berlin</p>;
   const from = new Date(Date.parse(date) - 7 * day).toISOString().slice(0, 10);
-  const last = s.points.filter((p) => p.date < date).at(-1),
-    start = s.points.filter((p) => p.date < from).at(-1);
+  const last = s.points.filter((p) => p.date < date).at(-1);
+  const start = s.points.filter((p) => p.date < from).at(-1);
   if (!start || !last || last.date === start.date)
     return <p>Waiting for this week’s closes.</p>;
-  const ranks = s.draft.order
+  const names = s.draft.order;
+  const rank = (point, name) =>
+    1 +
+    names.filter((n) => point.values[n].value > point.values[name].value)
+      .length;
+  const ranks = names
     .map((name) => ({
       name,
       change:
         Math.round((last.values[name].value - start.values[name].value) * 100) /
         100,
+      climb: rank(start, name) - rank(last, name),
     }))
     .sort((a, b) => b.change - a.change);
-  const winner = ranks[0],
-    loser = ranks.at(-1);
+  const winners = ranks
+    .filter((p) => p.change === ranks[0].change)
+    .map((p) => p.name)
+    .join(" & ");
+  const losers = ranks
+    .filter((p) => p.change === ranks.at(-1).change)
+    .map((p) => p.name)
+    .join(" & ");
+  const topClimb = Math.max(...ranks.map((r) => r.climb));
+  const movers = ranks
+    .filter((p) => p.climb === topClimb)
+    .map((p) => p.name)
+    .join(" & ");
+  const heading =
+    ranks[0].change === ranks.at(-1).change
+      ? "A dead heat. Somebody wake the market."
+      : winners +
+        " take" +
+        (winners.includes(" & ") ? "" : "s") +
+        " the week. " +
+        losers +
+        " would like a recount.";
+  const ahead = names.filter(
+    (name) => last.values[name].value > last.benchmark?.value,
+  ).length;
+  const notes = [
+    topClimb > 0 &&
+      "Biggest climb · " +
+        movers +
+        " up " +
+        topClimb +
+        (topClimb === 1 ? " place" : " places"),
+    last.benchmark &&
+      ahead + " of " + names.length + " ahead of the S&P 500 since New Year.",
+    Object.entries(s.benchmarks)
+      .filter(([, q]) => q?.[last.date] && q[start.date])
+      .map(
+        ([t, q]) => t + " " + percent((q[last.date] / q[start.date] - 1) * 100),
+      )
+      .join("  ·  "),
+  ].filter(Boolean);
+  const text = [
+    "🗞️ Saturday Morning Financial Times · " + displayDate(date),
+    "Weekly P/L through " +
+      displayDate(last.date) +
+      (s.delayed?.length ? " · Provisional" : ""),
+    heading,
+    ...notes,
+    ranks.map((r) => r.name + "  " + signedMoney(r.change)).join("\n"),
+    ...(s.issues?.[date] || []).slice(0, 1).map((n) => n.title + "\n" + n.href),
+    "https://portfolio-royale.vercel.app/2027",
+  ].join("\n\n");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      status("Copied");
+    } catch {
+      status("Select to copy");
+    }
+  }
   return (
     <section className="edition">
       {!!s.delayed?.length && (
@@ -526,14 +736,22 @@ function Edition({ s, now }) {
         {displayDate(date)} · Through {displayDate(last.date)} · Weekly P/L
       </small>
       <h2>Saturday Morning Financial Times</h2>
-      <h3>
-        {winner.change === loser.change
-          ? "A dead heat. Somebody wake the market."
-          : winner.name +
-            " wins the week. " +
-            loser.name +
-            " would like a recount."}
-      </h3>
+      <h3>{heading}</h3>
+      {notes.map((note) => (
+        <p key={note}>{note}</p>
+      ))}
+      <button className="ink" onClick={copy} aria-live="polite">
+        {copied === "Copied" ? "Copied ✓" : "Copy weekly recap"}
+      </button>
+      {copied === "Select to copy" && (
+        <textarea
+          readOnly
+          aria-label="Weekly recap"
+          value={text}
+          onFocus={(e) => e.target.select()}
+          rows={8}
+        />
+      )}
       {ranks.map((r) => (
         <div className="line" key={r.name}>
           <b>{r.name}</b>
@@ -542,14 +760,6 @@ function Edition({ s, now }) {
           </span>
         </div>
       ))}
-      <p>
-        {Object.entries(s.benchmarks)
-          .map(
-            ([t, q]) =>
-              t + " " + percent((q[last.date] / q[start.date] - 1) * 100),
-          )
-          .join("  ·  ")}
-      </p>
       {s.issues?.[date]?.map((n) => (
         <p key={n.href}>
           <a target="_blank" rel="noopener noreferrer" href={n.href}>
@@ -564,7 +774,7 @@ function Season({ s, now, catalog, send, busy }) {
   const [tab, setTab] = useState("Standings");
   const [chosen, select] = useState(s.name);
   if (!s.board.length) return <h2>No eligible entries were submitted.</h2>;
-  const live = now < REVEAL + s.draft.picks.length * PACE;
+  const live = now < revealEnd(s.draft);
   if (live || tab === "Replay")
     return (
       <Replay s={s} live={live} now={now} close={() => setTab("Standings")} />
@@ -573,6 +783,15 @@ function Season({ s, now, catalog, send, busy }) {
   const palette = Object.fromEntries(
     s.draft.order.map((name, i) => [name, colors[i % colors.length]]),
   );
+  const benchmark = s.points.at(-1)?.benchmark;
+  const rows = s.board.slice();
+  if (benchmark) {
+    const index = rows.findIndex((p) => p.value < benchmark.value);
+    rows.splice(index === -1 ? rows.length : index, 0, {
+      ...benchmark,
+      comparison: true,
+    });
+  }
   const next = WINDOWS.find((w) => w.open > now);
   return (
     <>
@@ -587,6 +806,16 @@ function Season({ s, now, catalog, send, busy }) {
         <Edition {...{ s, now }} />
       ) : (
         <>
+          <OpenSlots {...{ s, now, catalog, send, busy }} />
+          {s.fills?.some((f) => f.name === s.name) && now < FILL_END && (
+            <p role="status">
+              Confirmed after the draft ·{" "}
+              {s.fills
+                .filter((f) => f.name === s.name)
+                .map((f) => label(f.pick))
+                .join(", ")}
+            </p>
+          )}
           <Swaps {...{ s, catalog, send, busy }} />
           <small>
             {s.asOf === END && !s.delayed?.length
@@ -614,27 +843,38 @@ function Season({ s, now, catalog, send, busy }) {
           {!s.window && next && (
             <p>Next reshuffle opens {berlin(next.open)} Berlin.</p>
           )}
-          {s.board.map((p, i) => (
-            <button
-              className="standing"
-              key={p.name}
-              aria-pressed={p === player}
-              onClick={() => select(p.name)}
-            >
-              <span>{s.board.findIndex((q) => q.value === p.value) + 1}</span>
-              <b>
-                <i
-                  className="player-dot"
-                  style={{ background: palette[p.name] }}
-                />{" "}
-                {p.name}
-              </b>
-              <b>{money(p.value)}</b>
-              <span className={p.value < 100000 ? "negative" : "positive"}>
-                {percent(p.value / 1000 - 100)}
-              </span>
-            </button>
-          ))}
+          {rows.map((p) =>
+            p.comparison ? (
+              <div className="index-row" key="@index">
+                <span>–</span>
+                <b>
+                  S&amp;P 500 <small>SPY</small>
+                </b>
+                <b>{money(p.value)}</b>
+                <span>{percent(p.returnPct)}</span>
+              </div>
+            ) : (
+              <button
+                className="standing"
+                key={p.name}
+                aria-pressed={p === player}
+                onClick={() => select(p.name)}
+              >
+                <span>{s.board.findIndex((q) => q.value === p.value) + 1}</span>
+                <b>
+                  <i
+                    className="player-dot"
+                    style={{ background: palette[p.name] }}
+                  />{" "}
+                  {p.name}
+                </b>
+                <b>{money(p.value)}</b>
+                <span className={p.value < 100000 ? "negative" : "positive"}>
+                  {percent(p.value / 1000 - 100)}
+                </span>
+              </button>
+            ),
+          )}
           {s.points.length > 1 && (
             <PerformanceChart
               series={s.points}
@@ -655,6 +895,17 @@ function Season({ s, now, catalog, send, busy }) {
               </span>
             </div>
           ))}
+          {!!s.fills?.length && (
+            <details>
+              <summary>After the draft · {s.fills.length} extra picks</summary>
+              {s.fills.map((f) => (
+                <div key={f.name + "-" + f.round} className="line">
+                  <b>{f.name}</b>
+                  <Pick pick={f.pick} />
+                </div>
+              ))}
+            </details>
+          )}
           {Object.entries(s.trades).map(([d, events]) => (
             <details key={d}>
               <summary>
@@ -727,7 +978,14 @@ export default function League() {
     const t = setInterval(() => tick(Date.now() + clock.current), 1000);
     return () => clearInterval(t);
   }, []);
-  const needsCatalog = !!s?.name && (s.now < LOCK || !!s.window);
+  const needsCatalog =
+    !!s?.name &&
+    (s.now < LOCK ||
+      !!s.window ||
+      (canFill(s.draft, now) &&
+        s.board?.some(
+          (p) => p.name === s.name && p.slots.some((slot) => !slot.pick),
+        )));
   useEffect(() => {
     if (needsCatalog && !catalog.length)
       request("symbols")
@@ -739,13 +997,14 @@ export default function League() {
     const boundary = [
       LOCK,
       REVEAL,
+      FILL_END,
       ...WINDOWS.flatMap((w) => [w.open, w.lock]),
     ].find((t) => t > s.now);
     const refresh = () => send("read", {}, true);
     const timer = setTimeout(
       refresh,
       Math.min(
-        error ? 8000 : 180000,
+        error ? 8000 : s.draft && s.now < FILL_END ? 20000 : 180000,
         Math.max(
           500,
           (boundary || Infinity) - (Date.now() + clock.current) + 100,
@@ -796,7 +1055,17 @@ export default function League() {
         ) : !s.draft ? (
           <>
             <small>January 2 · 17:00 Berlin</small>
-            <h1>The lists are locked.</h1>
+            <h1>
+              {now >= REVEAL - 300000 && now < REVEAL
+                ? "Reveal in " +
+                  Math.floor((REVEAL - now) / 60000) +
+                  ":" +
+                  String(Math.floor((REVEAL - now) / 1000) % 60).padStart(
+                    2,
+                    "0",
+                  )
+                : "The lists are locked."}
+            </h1>
             <p>
               {s.list.length >= 10
                 ? "You’re in."

@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   advance,
+  fillEmpty,
+  required,
   draw,
   validateList,
   score,
@@ -9,7 +11,15 @@ import {
   resolve,
   acceptMarket,
 } from "../server/game.js";
-import { BASE, LOCK, REVEAL, WINDOWS, issueDate } from "../src/lib/rules.js";
+import {
+  BASE,
+  LOCK,
+  REVEAL,
+  WINDOWS,
+  issueDate,
+  revealEnd,
+  FILL_END,
+} from "../src/lib/rules.js";
 const choices = "A B C D E F G H I J K L M N O".split(" ");
 const catalog = new Set(choices);
 const person = (name, list = choices) => ({ name, list, changes: {} });
@@ -159,4 +169,81 @@ test("an isolated stale ticker does not freeze the league or mix split bases", (
   );
   assert.deepEqual(s.market.delayed, []);
   assert.equal(score(s).board[0].value, 108000);
+});
+
+test("empty slots open after the reveal only, with a firm Berlin cutoff", () => {
+  const s = state(
+    Array.from({ length: 20 }, (_, i) => person("P" + i, choices.slice(0, 10))),
+  );
+  const end = revealEnd(s.draft);
+  assert.equal(new Date(end).toISOString(), "2027-01-02T16:13:30.000Z");
+  assert.equal(new Date(FILL_END).toISOString(), "2027-01-03T17:00:00.000Z");
+  const draft = structuredClone(s.draft);
+  const fill = (name, pick, now = end) =>
+    fillEmpty(s, name, pick, catalog, now);
+  assert.throws(() => fill("P1", "K", end - 1));
+  assert.throws(() => fill("Spectator", "K"));
+  assert.throws(() => fill("P1", "Z"));
+  assert.throws(() => fill("P1", "A"));
+  assert.throws(() => fill("P1", "-B"));
+  fill("P1", "K");
+  assert.throws(() => fill("P2", "K"));
+  fill("P2", "-K");
+  fill("P1", "L", FILL_END - 1);
+  assert.throws(() => fill("P1", "M", FILL_END));
+  assert.deepEqual(s.draft, draft);
+  assert.equal(s.fills.length, 3);
+  assert.ok(required(s, end).includes("K"));
+  assert.equal(score(s).board.filter((p) => p.value === 100000).length, 20);
+  assert.equal(
+    score(s)
+      .board.find((p) => p.name === "P1")
+      .slots.filter((t) => !t.pick).length,
+    2,
+  );
+});
+test("late picks use the December close, cash remains flat and the index never competes", () => {
+  const s = state([
+    person("A", choices.slice(0, 10)),
+    person("B", choices.slice(0, 10)),
+    person("C", choices.slice(0, 10)),
+  ]);
+  const now = revealEnd(s.draft);
+  const names = s.draft.picks.filter((p) => !p.pick).map((p) => p.name);
+  const [first, second] = [...new Set(names)];
+  fillEmpty(s, first, "K", catalog, now);
+  fillEmpty(s, second, "-K", catalog, now);
+  const dates = [BASE, "2027-01-04"];
+  acceptMarket(
+    s,
+    sample(dates, { K: [100, 125], SPY: [100, 110] }),
+    FILL_END + 86400000,
+    dates[1],
+  );
+  const { board, points } = score(s);
+  assert.deepEqual(
+    board.map((p) => p.value),
+    [105000, 100000, 95000],
+  );
+  assert.equal(points[0].benchmark.value, 100000);
+  assert.equal(points[1].benchmark.value, 110000);
+  assert.equal(Object.keys(points[1].values).length, 3);
+  assert.equal(board[0].name, first);
+  assert.equal(board.at(-1).name, second);
+  assert.equal(board.flatMap((p) => p.slots).filter((t) => !t.pick).length, 3);
+  const full = state([person("Full")]);
+  assert.throws(() => fillEmpty(full, "Full", "O", catalog, now));
+});
+test("top-ups cannot bypass the 10–15 pick requirement or reserve the index", () => {
+  const players = [
+    person("A", choices.slice(0, 9)),
+    person("B", ["SPY", ...choices.slice(0, 9)]),
+  ];
+  const s = state(players);
+  assert.equal(s.draft.picks[0].pick, "SPY");
+  assert.deepEqual(s.draft.order, ["B"]);
+  assert.throws(() => fillEmpty(s, "A", "K", catalog, revealEnd(s.draft)));
+  assert.throws(() =>
+    validateList([...choices, "SPY"], new Set([...choices, "SPY"])),
+  );
 });

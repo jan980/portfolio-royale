@@ -15,6 +15,8 @@ export default function PerformanceChart({ history, selectedPlayer, liveMode, se
   const names = Object.keys(allPoints[0].values);
   const orderedNames = [...names.filter((name) => name !== selectedPlayer), selectedPlayer];
   const values = points.flatMap((point) => names.map((name) => point.values[name].returnPct));
+  const compare = points.every(p => p.benchmark);
+  if (compare) values.push(...points.map(p => p.benchmark.returnPct));
   const min = Math.min(0, ...values) - 2;
   const max = Math.max(0, ...values) + 2;
   const x = (index) => index / Math.max(points.length - 1, 1) * WIDTH;
@@ -66,6 +68,8 @@ export default function PerformanceChart({ history, selectedPlayer, liveMode, se
             d={points.map((entry, i) => `${i ? "L" : "M"}${x(i).toFixed(2)} ${y(entry.values[name].returnPct).toFixed(2)}`).join(" ")}
             fill="none" stroke={name === selectedPlayer ? color : "#dcd9d2"} strokeWidth={name === selectedPlayer ? 2 : 1.25}
             strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
+          {compare && <path d={points.map((entry,i)=>`${i ? "L":"M"}${x(i).toFixed(2)} ${y(entry.benchmark.returnPct).toFixed(2)}`).join(" ")}
+            fill="none" stroke="#766239" strokeDasharray="6 4" strokeWidth="1.7" vectorEffect="non-scaling-stroke" />}
         </svg>
         <span className="zero-label" style={{ top: `${y(0) / HEIGHT * 100}%` }}>0%</span>
         {inspecting && <>
@@ -74,6 +78,7 @@ export default function PerformanceChart({ history, selectedPlayer, liveMode, se
         </>}
       </div>
       <div className="chart-dates"><span>{displayDate(points[0].date)}</span><span>{displayDate(points.at(-1).date)}</span></div>
+      {compare && <div className="index-key">S&amp;P 500 · SPY · {money(point.benchmark.value)} · {percent(point.benchmark.returnPct)}</div>}
       {liveMode && <p className="chart-context">Chart shows daily closes through {displayDate(history.endDate)}. Live quotes are shown in the leaderboard and picks.</p>}
     </section>
   );

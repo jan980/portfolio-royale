@@ -6,6 +6,7 @@ import {
   check,
   RuleError,
   score,
+  fillEmpty,
   validateChanges,
   validateList,
   acceptMarket,
@@ -73,6 +74,7 @@ function view(s, user, now) {
       ready: p.list.length >= 10,
     })),
     draft: visible || null,
+    fills: visible ? s.fills || [] : undefined,
     ...scores,
     asOf: dates.at(-1),
     delayed: visible ? s.market?.delayed : undefined,
@@ -182,7 +184,7 @@ export default async function handler(req, res) {
         const file = await read(catalogPath);
         check(file, "Ticker directory is updating. Try again shortly.");
         return res.json(file.data);
-      } else if (b.action === "save" || b.action === "swap") {
+      } else if (["save", "swap", "fill"].includes(b.action)) {
         check(
           user.revision === b.revision,
           "Your list changed on another device. Reload before editing.",
@@ -190,7 +192,9 @@ export default async function handler(req, res) {
         const catalog = new Set(
           (await read(catalogPath))?.data.map((t) => t[0]),
         );
-        if (b.action === "save") {
+        if (b.action === "fill") {
+          fillEmpty(s, user.name, b.pick, catalog, Date.now());
+        } else if (b.action === "save") {
           check(now < LOCK, "Draft lists are locked.");
           validateList(b.list, catalog);
           user.list = b.list;

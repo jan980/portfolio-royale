@@ -429,3 +429,111 @@
 .league .line .num {
   flex-shrink: 0;
 }
+.league .index-row {
+  display: grid;
+  grid-template-columns: 22px 1fr auto 78px;
+  text-align: right;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 6px;
+  font-size: 16px;
+  background: #f4efe2;
+  color: #705b31;
+  border-block: 1px dashed #aa9467;
+}
+.league .index-row b:first-of-type {
+  text-align: left;
+}
+.league .index-row small {
+  color: inherit;
+}
+.league .index-key {
+  font-size: 13px;
+  color: #705b31;
+  margin-top: 8px;
+}
+.league .index-key:before {
+  content: "";
+  display: inline-block;
+  width: 25px;
+  border-top: 2px dashed;
+  margin: 0 7px 4px 0;
+}
+.league .matchup {
+  border-left: 3px solid var(--green);
+  padding: 10px 14px;
+  background: #e8eee6;
+  color: #214e38;
+  font-size: 17px;
+}
+.league .order {
+  padding: 0 0 0 28px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 10px 32px;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.league .order li::marker {
+  font-size: 14px;
+  color: var(--muted);
+}
+.league .replay-progress {
+  gap: 1px;
+}
+.league .replay-progress i:nth-child(10) {
+  margin-right: 0;
+}
+.league h1 {
+  overflow-wrap: anywhere;
+}
+.league .gridboard > div:first-child {
+  position: sticky;
+  top: 0;
+  background: #faf9f6;
+  z-index: 1;
+}
+@media (max-width: 700px) {
+  .league .index-row {
+    grid-template-columns: 14px 1fr auto 61px;
+    font-size: 14px;
+  }
+  .league .index-row small {
+    display: none;
+  }
+  .league .matchup {
+    font-size: 14px;
+  }
+  .league .order {
+    font-size: 15px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.league .edition textarea {
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px;
+  font: inherit;
+}
+.league .edition h3 {
+  overflow-wrap: anywhere;
+}
+.league .edition button {
+  margin-bottom: 16px;
+}
+
+.league .gridboard {
+  position: relative;
+  max-height: clamp(210px, 45vh, 600px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.league .gridboard > div:has(.latest) {
+  background: #f0f3eb;
+}
+.league .gridboard .latest {
+  background: #d7e9d4;
+}
+.league .gridboard .latest .pick {
+  font-weight: 600;
+}

@@ -3,6 +3,17 @@ export const END = "2027-12-31";
 export const LOCK = Date.parse("2027-01-02T13:00:00+01:00");
 export const REVEAL = Date.parse("2027-01-02T17:00:00+01:00");
 export const PACE = 8000;
+export const FIRST_PICK = REVEAL + 10000;
+export const FILL_END = Date.parse("2027-01-03T18:00:00+01:00");
+export const revealEnd = (draft) => FIRST_PICK + draft.picks.length * PACE;
+export function canFill(draft, now) {
+  return !!draft && now >= revealEnd(draft) && now < FILL_END;
+}
+export function indexMark(quotes, date) {
+  if (!quotes?.[BASE] || !quotes[date]) return null;
+  const value = Math.round((10000000 * quotes[date]) / quotes[BASE]) / 100;
+  return { value, returnPct: (value / 100000 - 1) * 100 };
+}
 export const WINDOWS = ["04", "07", "10"].map((month) => {
   const date = "2027-" + month + "-01";
   const lock = Date.parse(date + "T13:00:00+02:00");
