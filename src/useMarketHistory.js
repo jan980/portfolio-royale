@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
-import { START_DATE, getAllTickers } from "./data/portfolios.js";
-import { validateHistory } from "./lib/history.js";
+import { useCallback, useEffect, useState } from "react";
+import { validateSeason } from "./lib/season2026.js";
 
 // The public data file updates independently of Vercel deployments. The bundled
 // copy keeps the chart available if GitHub or the upstream price provider fails.
@@ -9,7 +8,7 @@ const remoteUrl = import.meta.env.VITE_HISTORY_URL || "https://raw.githubusercon
 async function readSnapshot(url, signal) {
   const response = await fetch(url, { signal, cache: "no-cache" });
   if (!response.ok) throw new Error(`History request failed (${response.status})`);
-  return validateHistory(await response.json(), getAllTickers(), START_DATE);
+  return validateSeason(await response.json());
 }
 
 export default function useMarketHistory() {
@@ -39,5 +38,6 @@ export default function useMarketHistory() {
     });
     return () => { active = false; clearTimeout(timeout); controller.abort(); };
   }, [attempt]);
-  return { ...state, retry: () => setAttempt((value) => value + 1) };
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  return { ...state, retry };
 }

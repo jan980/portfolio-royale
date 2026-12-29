@@ -47,3 +47,9 @@ Tests cover split handling, dividend exclusion, allocation weights/cash, New Yor
 ## Deployment
 
 This remains the existing Vite app on Vercel. Use `npm run build`, output directory `dist`, and Node.js 22+. No new backend or paid service is needed. Merge the feature branch to publish through the existing Git integration and enable the daily workflow. Keep Yahoo's data-use terms in mind before expanding beyond the current personal portfolio competition.
+
+## 2026 archive
+
+Keep [the 2026 permalink](https://portfolio-royale.vercel.app/2026) mapped to the original USD competition when adding later seasons. The root and permalink currently show the same season. The Vercel rewrite preserves the URL, so a future season selector can use the pathname. Keep the 2026 data file separate from any new competition.
+
+Live mode ends at the December 31 regular close (16:00 New York). Until the complete close arrives, the last verified day remains visible as pending. The updater caps its query at December 31 and checks for all 251 [NYSE sessions](https://www.nyse.com/publicdocs/Trading_Days.pdf). If the provider is late the next scheduled run retries. After the final file is saved, future runs validate it and exit before contacting Yahoo. Never roll this file forward into another season.

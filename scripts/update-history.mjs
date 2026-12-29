@@ -2,11 +2,20 @@ import YahooFinance from "yahoo-finance2";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { START_DATE, BUY_PRICES, getAllTickers } from "../src/data/portfolios.js";
-import { latestEligibleDate, normalizeInstrument, validateHistory } from "../src/lib/history.js";
+import { normalizeInstrument } from "../src/lib/history.js";
+import { FINAL_DATE, seasonCutoff, validateSeason } from "../src/lib/season2026.js";
 
 const output = fileURLToPath(new URL("../public/data/market-history.json", import.meta.url));
 const now = new Date();
-const cutoff = latestEligibleDate(now);
+let previous;
+try { previous = JSON.parse(await readFile(output, "utf8")); }
+catch (error) { if (error.code !== "ENOENT") throw error; }
+if (previous?.endDate === FINAL_DATE) {
+  validateSeason(previous);
+  console.log("The 2026 season is archived. No refresh needed.");
+  process.exit(0);
+}
+const cutoff = seasonCutoff(now);
 const period2 = new Date(`${cutoff}T00:00:00Z`);
 period2.setUTCDate(period2.getUTCDate() + 1);
 const yahoo = new YahooFinance();
@@ -52,7 +61,10 @@ const snapshot = {
   dates,
   instruments,
 };
-validateHistory(snapshot, getAllTickers(), START_DATE);
+validateSeason(snapshot);
+if (cutoff === FINAL_DATE && snapshot.endDate !== FINAL_DATE) {
+  throw new Error("Final close unavailable. Retaining saved history and retrying next run.");
+}
 
 for (const [ticker, instrument] of Object.entries(instruments)) {
   if (Math.abs(instrument.startPriceDifferencePct) > 0.15) {
@@ -60,9 +72,6 @@ for (const [ticker, instrument] of Object.entries(instruments)) {
   }
 }
 
-let previous;
-try { previous = JSON.parse(await readFile(output, "utf8")); }
-catch (error) { if (error.code !== "ENOENT") throw error; }
 if (previous && previous.endDate > snapshot.endDate) {
   throw new Error(`Snapshot unchanged: new history ends earlier (${snapshot.endDate}) than saved history (${previous.endDate}).`);
 }
