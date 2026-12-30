@@ -14,16 +14,25 @@ export function indexMark(quotes, date) {
   const value = Math.round((10000000 * quotes[date]) / quotes[BASE]) / 100;
   return { value, returnPct: (value / 100000 - 1) * 100 };
 }
-export const WINDOWS = ["04", "07", "10"].map((month) => {
-  const date = "2027-" + month + "-01";
-  const lock = Date.parse(date + "T13:00:00+02:00");
-  return {
-    date,
-    lock,
-    open: lock - 7 * 86400000,
-    prior: new Date(lock - 86400000).toISOString().slice(0, 10),
-  };
-});
+// Second Fridays in 2027. All three weeks fall in Berlin summer time.
+const DAY = 86400000;
+export const WINDOWS = ["2027-04-09", "2027-07-09", "2027-10-08"].map(
+  (date) => {
+    const lock = Date.parse(date + "T13:00:00+02:00");
+    const session = (days) =>
+      new Date(lock + days * DAY).toISOString().slice(0, 10);
+    return {
+      date,
+      lock,
+      open: lock - 7 * DAY,
+      prior: session(-1),
+      reminder: session(-6),
+      report: session(1),
+    };
+  },
+);
+export const activeWindow = (now) =>
+  WINDOWS.find((w) => now >= w.open && now < w.lock);
 export const symbol = (pick) => pick.replace(/^-/, "");
 export const label = (pick) =>
   !pick ? "Cash" : symbol(pick) + (pick.startsWith("-") ? " short" : " long");

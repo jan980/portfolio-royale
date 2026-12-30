@@ -21,6 +21,7 @@ import {
   displayDate,
   PLAYER_COLORS,
 } from "./lib/presentation.js";
+import { reshuffleNews } from "./lib/reshuffle-news.js";
 import PerformanceChart from "./PerformanceChart.jsx";
 import "./league.css";
 
@@ -67,11 +68,16 @@ function Rules() {
         It has no rank and does not reserve a pick.
       </p>
       <p>
-        <b>April 1, July 1 and October 1.</b> Requests open one week before each
-        date and lock at 13:00 Berlin time. Replace zero to five positions at
-        that day’s close. Each replacement gets exactly its old slot’s value.
-        Only unoccupied directions are available. Released positions return next
-        window.
+        <b>
+          {new Intl.ListFormat("en-GB").format(
+            WINDOWS.map((w) => displayDate(w.date, { month: "long" })),
+          )}
+          .
+        </b>{" "}
+        Requests open one week before each date and lock at 13:00 Berlin time.
+        Replace zero to five positions at that day’s close. Each replacement
+        gets exactly its old slot’s value. Only unoccupied directions are
+        available. Released positions return next window.
       </p>
       <p>
         Requests run in slot order, starting with the lowest portfolio at the
@@ -79,8 +85,9 @@ function Rules() {
         order. Miss a claim or skip a window and you keep the position.
       </p>
       <p>
-        <b>Saturday · 08:00 Berlin.</b> The weekly edition appears here. Scores
-        use completed US sessions. If a quote is missing, scores stay
+        <b>Saturday · 08:00 Berlin.</b> The weekly edition includes a reminder
+        before each reshuffle and a transfer report the following Saturday.
+        Scores use completed US sessions. If a quote is missing, scores stay
         provisional at the last available value until the price returns.
       </p>
     </details>
@@ -643,7 +650,27 @@ function Swaps({ s, catalog, busy, send }) {
     </aside>
   );
 }
-function Edition({ s, now }) {
+function ReshuffleNotice({ news, onOpen }) {
+  if (!news) return null;
+  return (
+    <section className="transfer-news">
+      <h4>{news.title}</h4>
+      <p>{news.summary}</p>
+      {news.reminder && onOpen && (
+        <button onClick={onOpen}>Review my positions →</button>
+      )}
+      {news.lines && (
+        <details open={news.lines.length <= 5}>
+          <summary>Who swapped what</summary>
+          {news.lines.map((line) => (
+            <div key={line}>{line}</div>
+          ))}
+        </details>
+      )}
+    </section>
+  );
+}
+function Edition({ s, now, onOpen }) {
   const [copied, status] = useState("");
   const date = [issueDate(now), "2028-01-01"].sort()[0];
   if (date < "2027-01-09")
@@ -651,8 +678,15 @@ function Edition({ s, now }) {
   const from = new Date(Date.parse(date) - 7 * day).toISOString().slice(0, 10);
   const last = s.points.filter((p) => p.date < date).at(-1);
   const start = s.points.filter((p) => p.date < from).at(-1);
+  const news = reshuffleNews(now, s.trades);
+  const notice = <ReshuffleNotice news={news} onOpen={onOpen} />;
   if (!start || !last || last.date === start.date)
-    return <p>Waiting for this week’s closes.</p>;
+    return (
+      <>
+        {notice}
+        <p>Waiting for this week’s closes.</p>
+      </>
+    );
   const names = s.draft.order;
   const rank = (point, name) =>
     1 +
@@ -713,6 +747,9 @@ function Edition({ s, now }) {
     "Weekly P/L through " +
       displayDate(last.date) +
       (s.delayed?.length ? " · Provisional" : ""),
+    ...(news
+      ? [[news.title, news.summary, ...(news.lines || [])].join("\n")]
+      : []),
     heading,
     ...notes,
     ranks.map((r) => r.name + "  " + signedMoney(r.change)).join("\n"),
@@ -736,6 +773,7 @@ function Edition({ s, now }) {
         {displayDate(date)} · Through {displayDate(last.date)} · Weekly P/L
       </small>
       <h2>Saturday Morning Financial Times</h2>
+      {notice}
       <h3>{heading}</h3>
       {notes.map((note) => (
         <p key={note}>{note}</p>
@@ -803,7 +841,16 @@ function Season({ s, now, catalog, send, busy }) {
         ))}
       </div>
       {tab === "Saturday edition" ? (
-        <Edition {...{ s, now }} />
+        <Edition
+          key={issueDate(now)}
+          s={s}
+          now={now}
+          onOpen={
+            s.window && s.asOf && s.board.some((p) => p.name === s.name)
+              ? () => setTab("Standings")
+              : undefined
+          }
+        />
       ) : (
         <>
           <OpenSlots {...{ s, now, catalog, send, busy }} />

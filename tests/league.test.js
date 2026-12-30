@@ -1,3 +1,4 @@
+import { reshuffleNews } from "../src/lib/reshuffle-news.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -16,6 +17,7 @@ import {
   LOCK,
   REVEAL,
   WINDOWS,
+  activeWindow,
   issueDate,
   revealEnd,
   FILL_END,
@@ -44,7 +46,7 @@ test("Berlin deadlines and Saturday issues handle both clock changes", () => {
   assert.equal(REVEAL - LOCK, 4 * 3600000);
   assert.deepEqual(
     WINDOWS.map((w) => w.prior),
-    ["2027-03-31", "2027-06-30", "2027-09-30"],
+    ["2027-04-08", "2027-07-08", "2027-10-07"],
   );
   assert.equal(issueDate(Date.parse("2027-01-09T06:59Z")), "2027-01-02");
   assert.equal(issueDate(Date.parse("2027-01-09T07:00Z")), "2027-01-09");
@@ -113,7 +115,7 @@ test("full-value swaps, no pooling or occupied direction, no reroll after settle
   s.players[0].changes[w.date] = slots;
   advance(s, w.lock);
   assert.equal(s.trades[w.date].length, 5);
-  s.market = sample([BASE, w.prior, w.date, "2027-04-02"], {
+  s.market = sample([BASE, w.prior, w.date, "2027-04-12"], {
     A: [100, 120, 130, 10],
     F: [100, 100, 100, 110],
   });
@@ -245,5 +247,80 @@ test("top-ups cannot bypass the 10–15 pick requirement or reserve the index", 
   assert.throws(() => fillEmpty(s, "A", "K", catalog, revealEnd(s.draft)));
   assert.throws(() =>
     validateList([...choices, "SPY"], new Set([...choices, "SPY"])),
+  );
+});
+
+test("every reshuffle opens for one week and has exactly two Saturday editions", () => {
+  for (const [i, [opens, reminder, lock, report]] of [
+    ["04-02", "04-03", "04-09", "04-10"],
+    ["07-02", "07-03", "07-09", "07-10"],
+    ["10-01", "10-02", "10-08", "10-09"],
+  ].entries()) {
+    const berlin = (date, time) =>
+      Date.parse("2027-" + date + "T" + time + ":00+02:00");
+    const start = berlin(opens, "13:00");
+    const end = berlin(lock, "13:00");
+    const w = WINDOWS[i];
+    assert.equal(w.date, "2027-" + lock);
+    assert.equal(activeWindow(start - 1), undefined);
+    assert.equal(activeWindow(start), w);
+    assert.equal(activeWindow(end - 1), w);
+    assert.equal(activeWindow(end), undefined);
+    const before = berlin(reminder, "08:00");
+    const after = berlin(report, "08:00");
+    assert.equal(reshuffleNews(before - 1, {}), null);
+    assert.equal(reshuffleNews(before, {}).reminder, true);
+    assert.match(reshuffleNews(end - 1, {}).summary, /Friday.*13:00 Berlin/);
+    assert.equal(reshuffleNews(end, {}), null);
+    assert.equal(reshuffleNews(after - 1, {}), null);
+    assert.match(reshuffleNews(after, {}).summary, /Waiting/);
+    assert.match(
+      reshuffleNews(after, { [w.date]: [] }).summary,
+      /Everyone held/,
+    );
+    assert.equal(reshuffleNews(after + 7 * 86400000, {}), null);
+  }
+});
+test("the report publishes only executed swaps at Friday values, including shorts and later quarters", () => {
+  const s = state([person("Jan"), person("Nejc")]);
+  const [april, july] = WINDOWS;
+  s.players[0].changes[april.date] = ["-K", "L"];
+  s.players[1].changes[april.date] = ["-K"];
+  s.market = sample([BASE, april.prior]);
+  advance(s, april.lock);
+  assert.deepEqual(score(s).trades, {});
+  s.market = sample(
+    [BASE, april.prior, april.date, "2027-04-12", july.prior, july.date],
+    {
+      B: [100, 100, 130, 140, 110, 110],
+      K: [100, 100, 100, 80, 95, 90],
+      L: [100, 100, 100, 150, 125, 110],
+    },
+  );
+  s.players[1].changes[july.date] = ["M"];
+  advance(s, july.lock);
+  const { trades } = score(s);
+  const aprilIssue = reshuffleNews(Date.parse("2027-04-12T19:00Z"), trades);
+  assert.deepEqual(aprilIssue.lines, [
+    "Nejc · B long → K short ($26,000)",
+    "Jan · D long → L long ($20,000)",
+  ]);
+  assert.deepEqual(
+    reshuffleNews(Date.parse("2027-07-10T06:00Z"), trades).lines,
+    ["Nejc · K short → M long ($28,600)"],
+  );
+  assert.equal(s.trades[april.date][0].value, undefined);
+});
+test("a cash slot may be filled and a Friday wipeout cannot create a transfer", () => {
+  const w = WINDOWS[0];
+  const s = state([person("Jan", ["-A", ...choices.slice(1)])]);
+  s.draft.picks[4].pick = null;
+  s.players[0].changes[w.date] = ["K", null, null, null, "-L"];
+  s.market = sample([BASE, w.prior, w.date], { A: [100, 150, 201] });
+  advance(s, w.lock);
+  const { trades } = score(s);
+  assert.deepEqual(
+    reshuffleNews(Date.parse("2027-04-10T06:00Z"), trades).lines,
+    ["Jan · Cash → L short ($20,000)"],
   );
 });

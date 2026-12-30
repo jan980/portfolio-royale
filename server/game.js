@@ -142,6 +142,7 @@ export function score(state) {
       .map(({ pick }) => slot(pick, 20000, price(pick, BASE), BASE)),
   }));
   const points = [];
+  const trades = {};
   for (const date of dates.length ? dates : [BASE]) {
     for (const player of players) {
       for (const s of player.slots) {
@@ -159,14 +160,26 @@ export function score(state) {
         }
       }
     }
-    for (const trade of state.trades?.[date] || []) {
-      const slots = players.find((p) => p.name === trade.name).slots;
-      slots[trade.index] = slot(
-        trade.pick,
-        slots[trade.index].value,
-        price(trade.pick, date),
-        date,
-      );
+    // Only publish trades once the execution day is in the price history.
+    // Use that close, not the priority-day quote or a later portfolio value.
+    if (state.trades?.[date]) {
+      trades[date] = [];
+      for (const trade of state.trades[date]) {
+        const slots = players.find((p) => p.name === trade.name).slots;
+        const old = slots[trade.index];
+        if (old.value <= 0) continue;
+        trades[date].push({
+          ...trade,
+          from: old.pick,
+          value: cents(old.value),
+        });
+        slots[trade.index] = slot(
+          trade.pick,
+          old.value,
+          price(trade.pick, date),
+          date,
+        );
+      }
     }
     points.push({
       date,
@@ -182,7 +195,7 @@ export function score(state) {
   const board = players
     .map((p) => ({ ...p, value: total(p) }))
     .sort((a, b) => b.value - a.value);
-  return { board, points };
+  return { board, points, trades };
 }
 
 // Worst to first, one request per player per pass. Ties use reverse draft order.

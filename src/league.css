@@ -537,3 +537,29 @@
 .league .gridboard .latest .pick {
   font-weight: 600;
 }
+
+.league .transfer-news {
+  background: var(--soft);
+  border-left: 3px solid var(--green);
+  padding: 14px 18px;
+  margin: 20px 0;
+  overflow-wrap: anywhere;
+}
+.league .transfer-news h4 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.league .transfer-news p {
+  margin: 4px 0;
+}
+.league .transfer-news button {
+  margin: 8px 0 0;
+}
+.league .transfer-news details {
+  margin-top: 10px;
+  padding: 10px 0 0;
+}
+.league .transfer-news details div {
+  margin-top: 8px;
+  font-size: 14px;
+}

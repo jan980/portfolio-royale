@@ -12,7 +12,13 @@ import {
   acceptMarket,
   required,
 } from "../server/game.js";
-import { LOCK, REVEAL, WINDOWS, issueDate, END } from "../src/lib/rules.js";
+import {
+  LOCK,
+  REVEAL,
+  activeWindow,
+  issueDate,
+  END,
+} from "../src/lib/rules.js";
 import { latestEligibleDate } from "../src/lib/history.js";
 
 const derive = promisify(scrypt);
@@ -59,7 +65,7 @@ function session(req, players, now) {
 function view(s, user, now) {
   if (!user) return { now };
   const visible = now >= REVEAL && s.draft;
-  const window = WINDOWS.find((w) => now >= w.open && now < w.lock);
+  const window = activeWindow(now);
   const scores = visible ? score(s) : {};
   const lastIssue = issueDate(now);
   const { quotes = {}, dates = [] } = s.market || {};
@@ -80,7 +86,6 @@ function view(s, user, now) {
     delayed: visible ? s.market?.delayed : undefined,
     window,
     changes: window ? user.changes[window.date] : undefined,
-    trades: visible ? s.trades : undefined,
     issues: visible
       ? Object.fromEntries(
           Object.entries(s.issues).filter(([date]) => date <= lastIssue),
@@ -199,10 +204,8 @@ export default async function handler(req, res) {
           validateList(b.list, catalog);
           user.list = b.list;
         } else {
-          const w = WINDOWS.find(
-            (w) => w.date === b.date && now >= w.open && now < w.lock,
-          );
-          check(w && s.market, "Reshuffles are closed.");
+          const w = activeWindow(Date.now());
+          check(w && w.date === b.date && s.market, "Reshuffles are closed.");
           validateChanges(b.changes, score(s).board, user.name, catalog);
           user.changes[w.date] = b.changes;
         }
