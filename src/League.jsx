@@ -29,18 +29,24 @@ const colors = Object.values(PLAYER_COLORS);
 const day = 86400000;
 const invite = new URLSearchParams(location.hash.slice(1)).get("join");
 
-async function request(action, data = {}) {
-  const response = await fetch("/api/league", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, ...data }),
-  });
-  const json = await response
-    .json()
-    .catch(() => ({ error: "Connection lost. Please try again." }));
-  if (!response.ok || json.error)
-    throw Error(json.error || "Please try again.");
-  return json;
+async function request(action, data = {}, controller = new AbortController()) {
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  try {
+    const response = await fetch("/api/league", {
+      signal: controller.signal,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...data }),
+    });
+    const json = await response
+      .json()
+      .catch(() => ({ error: "Connection lost. Please try again." }));
+    if (!response.ok || json.error)
+      throw Error(json.error || "Please try again.");
+    return json;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 function Rules() {
   return (
@@ -579,11 +585,11 @@ function OpenSlots({ s, now, catalog, busy, send }) {
     </aside>
   );
 }
-function Swaps({ s, catalog, busy, send }) {
+function Swaps({ s, now, catalog, busy, send }) {
   const [active, choose] = useState(null);
   const changes = s.changes || Array(5).fill(null),
     own = s.board.find((p) => p.name === s.name);
-  if (!own || !s.window || !s.asOf || s.now >= s.window.lock) return null;
+  if (!own || !s.window || !s.asOf || now >= s.window.lock) return null;
   const save = async (i, pick) => {
     const updated = changes.map((t, j) => (i === j ? pick : t));
     const ok = await send("swap", {
@@ -644,7 +650,7 @@ function Swaps({ s, catalog, busy, send }) {
         {busy
           ? "Saving…"
           : changes.some(Boolean)
-            ? "✓ Requests saved"
+            ? "✓ Requests saved · Decided at the deadline"
             : "Keeping all positions"}
       </p>
     </aside>
@@ -863,7 +869,7 @@ function Season({ s, now, catalog, send, busy }) {
                 .join(", ")}
             </p>
           )}
-          <Swaps {...{ s, catalog, send, busy }} />
+          <Swaps key={s.window?.date} {...{ s, now, catalog, send, busy }} />
           <small>
             {s.asOf === END && !s.delayed?.length
               ? "Final · December 31, 2027"
@@ -995,16 +1001,23 @@ export default function League() {
     [now, tick] = useState(Date.now),
     [catalog, load] = useState([]);
   const clock = useRef(0),
-    working = useRef(false);
+    working = useRef(null);
   async function send(action, data = {}, quiet = false) {
     if (working.current) {
-      if (!quiet) warn("Updating the league. Please try that edit again.");
-      return false;
+      if (quiet || !working.current.quiet) return false;
+      // A periodic refresh must never swallow a tap or overwrite a save.
+      working.current.controller.abort();
     }
-    working.current = true;
+    const current = { quiet, controller: new AbortController() };
+    working.current = current;
     if (!quiet) setBusy(true);
     try {
-      const next = await request(action, data);
+      const next = await request(
+        action,
+        { ...data, expectedPlayer: s?.name },
+        current.controller,
+      );
+      if (working.current !== current) return false;
       if (next.name && location.hash)
         history.replaceState(null, "", location.pathname);
       clock.current = next.now - Date.now();
@@ -1013,11 +1026,18 @@ export default function League() {
       warn("");
       return true;
     } catch (e) {
-      warn(e.message);
+      if (working.current !== current) return false;
+      warn(
+        e.name === "AbortError"
+          ? "Connection timed out. Check your saved picks before trying again."
+          : e.message,
+      );
       return false;
     } finally {
-      working.current = false;
-      setBusy(false);
+      if (working.current === current) {
+        working.current = null;
+        setBusy(false);
+      }
     }
   }
   useEffect(() => {
@@ -1034,24 +1054,43 @@ export default function League() {
           (p) => p.name === s.name && p.slots.some((slot) => !slot.pick),
         )));
   useEffect(() => {
-    if (needsCatalog && !catalog.length)
+    if (!needsCatalog || catalog.length) return;
+    let stopped = false,
+      timer;
+    const fetchCatalog = () =>
       request("symbols")
-        .then(load)
-        .catch((e) => warn(e.message));
+        .then((items) => {
+          if (!stopped) load(items);
+        })
+        .catch(() => {
+          if (stopped) return;
+          warn("Couldn’t load tickers. Retrying…");
+          timer = setTimeout(fetchCatalog, 5000);
+        });
+    fetchCatalog();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, [needsCatalog, catalog.length]);
   useEffect(() => {
-    if (!s?.name) return;
+    if (!s?.name && (s || !error)) return;
     const boundary = [
       LOCK,
       REVEAL,
       FILL_END,
       ...WINDOWS.flatMap((w) => [w.open, w.lock]),
-    ].find((t) => t > s.now);
-    const refresh = () => send("read", {}, true);
-    const timer = setTimeout(
+    ].find((t) => t > (s?.now ?? Date.now()));
+    let stopped = false;
+    const refresh = async () => {
+      clearTimeout(timer);
+      if (!(await send("read", {}, true)) && !stopped)
+        timer = setTimeout(refresh, 5000);
+    };
+    let timer = setTimeout(
       refresh,
       Math.min(
-        error ? 8000 : s.draft && s.now < FILL_END ? 20000 : 180000,
+        error ? 5000 : s?.draft && s.now < FILL_END ? 15000 : 180000,
         Math.max(
           500,
           (boundary || Infinity) - (Date.now() + clock.current) + 100,
@@ -1063,6 +1102,7 @@ export default function League() {
     };
     document.addEventListener("visibilitychange", visible);
     return () => {
+      stopped = true;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", visible);
     };
@@ -1123,7 +1163,7 @@ export default function League() {
             <Roster s={s} />
           </>
         ) : (
-          <Season {...{ s, now, catalog, send, busy }} />
+          <Season key={s.name} {...{ s, now, catalog, send, busy }} />
         )}
       </main>
       <Rules />

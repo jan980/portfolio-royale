@@ -324,3 +324,144 @@ test("a cash slot may be filled and a Friday wipeout cannot create a transfer", 
     ["Jan · Cash → L short ($20,000)"],
   );
 });
+
+test("a later corrected quote cannot revive a short whose direction another player claimed", () => {
+  const w = WINDOWS[0];
+  const s = state([
+    person("One", ["-A", ...choices.slice(1)]),
+    person("Two", choices.slice(1)),
+  ]);
+  acceptMarket(
+    s,
+    sample([BASE, w.prior], { A: [100, 200] }),
+    w.lock - 1,
+    w.prior,
+  );
+  const changes = ["-A", null, null, null, null];
+  validateChanges(changes, score(s).board, "Two", catalog);
+  s.players[1].changes[w.date] = changes;
+  for (const peak of [200, 199, 150]) {
+    acceptMarket(
+      s,
+      sample([BASE, w.prior, w.date], { A: [100, peak, 180] }),
+      w.lock + 40000000,
+      w.date,
+    );
+    const { board } = score(s);
+    assert.deepEqual(
+      board
+        .filter((p) => p.slots.some((v) => v.pick === "-A"))
+        .map((p) => p.name),
+      ["Two"],
+    );
+    assert.equal(board.find((p) => p.name === "One").slots[0].value, 0);
+  }
+});
+test("a closed short needs no subsequent quotes and cannot fund a future swap", () => {
+  const w = WINDOWS[0];
+  const s = state([person("One", ["-A", ...choices.slice(1)])]);
+  const market = sample([BASE, "2027-01-04", w.prior, w.date], {
+    A: [100, 210],
+  });
+  delete market.quotes.A[w.prior];
+  delete market.quotes.A[w.date];
+  s.players[0].changes[w.date] = ["K"];
+  acceptMarket(s, market, w.lock + 40000000, w.date);
+  assert.deepEqual(s.market.delayed, []);
+  assert.deepEqual(s.trades[w.date], []);
+  assert.ok(!required(s, w.lock).includes("K"));
+});
+test("settlement checks existing holdings, queued opposites, released slots and corrupted transfer records", () => {
+  const w = WINDOWS[0];
+  const s = state([person("One"), person("Two")]);
+  s.market = sample([BASE, w.prior, w.date]);
+  s.players[0].changes[w.date] = ["K", "-K", "B", "-D"];
+  s.players[1].changes[w.date] = ["L", "A"];
+  advance(s, w.lock);
+  assert.deepEqual(
+    s.trades[w.date].map((t) => t.pick),
+    ["L", "K"],
+  );
+  s.trades[w.date].push({ name: "One", index: 1, pick: "L" });
+  assert.throws(() => score(s), /Conflicting positions/);
+  s.trades[w.date].pop();
+  s.trades[w.date].push({ name: "One", index: 1, pick: "B" });
+  assert.throws(() => score(s), /Conflicting transfer/);
+});
+
+test("200 seeded seasons with overlapping lists, cash claims and competing requests in all three windows", () => {
+  let seed = 2027;
+  const rand = (n) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor((n * seed) / 4294967296);
+  };
+  const code = (n) =>
+    String.fromCharCode(65 + Math.floor(n / 26), 65 + (n % 26));
+  const available = new Set(Array.from({ length: 220 }, (_, i) => code(i)));
+  function verify(s) {
+    const { board } = score(s);
+    const held = new Set();
+    assert.equal(board.length, s.players.length);
+    for (const p of board) {
+      assert.equal(p.slots.length, 5);
+      const own = new Set();
+      for (const slot of p.slots) {
+        assert.ok(Number.isFinite(slot.value) && slot.value >= 0);
+        if (!slot.pick) continue;
+        const ticker = slot.pick.replace(/^-/, "");
+        assert.ok(!own.has(ticker) && !held.has(slot.pick));
+        own.add(ticker);
+        held.add(slot.pick);
+      }
+    }
+    return board;
+  }
+  for (let run = 0; run < 200; run++) {
+    const players = Array.from({ length: 10 + rand(11) }, (_, i) => {
+      const pool = Array.from({ length: 25 }, (_, j) => code(j));
+      return person(
+        String(i),
+        Array.from(
+          { length: 10 + rand(6) },
+          () => (rand(3) ? "" : "-") + pool.splice(rand(pool.length), 1)[0],
+        ),
+      );
+    });
+    const s = { players, draft: draw(players, rand), trades: {} };
+    const frozen = structuredClone(s.draft);
+    let spare = 25;
+    for (const event of s.draft.picks)
+      if (!event.pick && rand(2))
+        fillEmpty(s, event.name, code(spare++), available, FILL_END - 1);
+    const dates = [BASE];
+    const quotes = Object.fromEntries(
+      [...available, "SPY", "QQQ"].map((t) => [t, { [BASE]: 100 }]),
+    );
+    s.market = { dates, quotes };
+    for (const [i, w] of WINDOWS.entries()) {
+      const board = verify(s);
+      for (const p of players) {
+        const changes = board
+          .find((row) => row.name === p.name)
+          .slots.map((v, j) =>
+            v.value && rand(4)
+              ? (rand(2) ? "-" : "") + code(120 + i * 30 + j * 6 + rand(6))
+              : null,
+          );
+        validateChanges(changes, board, p.name, available);
+        p.changes[w.date] = changes;
+      }
+      dates.push(w.prior, w.date);
+      for (const prices of Object.values(quotes)) {
+        prices[w.prior] = 70 + rand(150);
+        prices[w.date] = 70 + rand(150);
+      }
+      advance(s, w.lock);
+      verify(s);
+      const saved = structuredClone(s.trades);
+      advance(s, w.lock + 50000000);
+      assert.deepEqual(s.trades, saved);
+      assert.deepEqual(s.draft, frozen);
+    }
+  }
+});

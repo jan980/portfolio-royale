@@ -16,6 +16,7 @@ import {
   LOCK,
   REVEAL,
   activeWindow,
+  canFill,
   issueDate,
   END,
 } from "../src/lib/rules.js";
@@ -62,6 +63,30 @@ function session(req, players, now) {
     return players.find((p) => p.id === id);
 }
 
+const backoff = (attempt) =>
+  new Promise((resolve) =>
+    setTimeout(resolve, 20 + Math.random() * Math.min(800, 70 * 2 ** attempt)),
+  );
+
+function preflight(s, items) {
+  // Before the lock the scheduled job checks every private list in place.
+  // Never send names, lists or account details to the job.
+  check(
+    new Set(s.players.map((p) => p.id)).size === s.players.length &&
+      new Set(s.players.map((p) => p.name.toLowerCase())).size ===
+        s.players.length,
+    "Duplicate registration",
+  );
+  const catalog = new Set(items.map((t) => t[0]));
+  for (const player of s.players) {
+    check(
+      player.id && Number.isInteger(player.revision) && player.changes,
+      "Incomplete registration",
+    );
+    validateList(player.list, catalog);
+  }
+}
+
 function view(s, user, now) {
   if (!user) return { now };
   const visible = now >= REVEAL && s.draft;
@@ -96,6 +121,14 @@ function view(s, user, now) {
 }
 
 export default async function handler(req, res) {
+  return handleLeague(req, res, { read, write });
+}
+
+export async function handleLeague(
+  req,
+  res,
+  { read, write, clock = Date.now, pause = backoff },
+) {
   res.setHeader("Cache-Control", "private, no-store");
   const b = req.body || {};
   try {
@@ -120,14 +153,23 @@ export default async function handler(req, res) {
     }
     if (b.action === "logout") {
       res.setHeader("Set-Cookie", cookie("", 0));
-      return res.json({ now: Date.now() });
+      return res.json({ now: clock() });
     }
     if (!job && !req.headers.cookie && b.action === "read")
-      return res.json({ now: Date.now() });
-    for (let attempt = 0; attempt < 5; attempt++) {
+      return res.json({ now: clock() });
+    const started = clock();
+    let catalog, registration;
+    for (
+      let attempt = 0;
+      attempt < 30 && clock() - started < 22000;
+      attempt++
+    ) {
+      if (attempt) await pause(attempt);
       const current = await read(statePath);
-      const s = current?.data || { players: [], trades: {}, issues: {} };
-      const now = Date.now();
+      if (!current?.etag || !current.data?.players)
+        throw Error("Missing league version");
+      const s = current.data;
+      const now = clock();
       const before = JSON.stringify(s);
       let user = session(req, s.players, now);
       let setCookie;
@@ -135,6 +177,12 @@ export default async function handler(req, res) {
         if (b.action === "read") return res.json({ now });
         throw new RuleError("Please sign in again.");
       }
+      const editing = ["save", "swap", "fill", "leave"].includes(b.action);
+      if (!job && editing)
+        check(
+          b.expectedPlayer === user.name,
+          "Account changed. Reload before editing.",
+        );
       advance(s, now);
       if (job) {
         if (b.action === "market") {
@@ -168,7 +216,7 @@ export default async function handler(req, res) {
           );
           check(!user, "That name is taken. Sign in or choose another.");
           const salt = newKey();
-          user = {
+          registration ??= {
             id: newKey(),
             name,
             salt,
@@ -177,6 +225,7 @@ export default async function handler(req, res) {
             revision: 0,
             changes: {},
           };
+          user = registration;
           s.players.push(user);
         } else {
           const pass = (
@@ -190,50 +239,88 @@ export default async function handler(req, res) {
         check(file, "Ticker directory is updating. Try again shortly.");
         return res.json(file.data);
       } else if (["save", "swap", "fill"].includes(b.action)) {
-        check(
-          user.revision === b.revision,
-          "Your list changed on another device. Reload before editing.",
+        const mutation = hash(
+          JSON.stringify([
+            b.action,
+            b.revision,
+            b.list,
+            b.pick,
+            b.date,
+            b.changes,
+          ]),
         );
-        const catalog = new Set(
-          (await read(catalogPath))?.data.map((t) => t[0]),
-        );
-        if (b.action === "fill") {
-          fillEmpty(s, user.name, b.pick, catalog, Date.now());
-        } else if (b.action === "save") {
-          check(now < LOCK, "Draft lists are locked.");
-          validateList(b.list, catalog);
-          user.list = b.list;
-        } else {
-          const w = activeWindow(Date.now());
-          check(w && w.date === b.date && s.market, "Reshuffles are closed.");
-          validateChanges(b.changes, score(s).board, user.name, catalog);
-          user.changes[w.date] = b.changes;
+        // A lost response can be retried without consuming a second slot.
+        const replay =
+          user.revision === b.revision + 1 && user.lastMutation === mutation;
+        if (!replay) {
+          check(
+            user.revision === b.revision,
+            "Your list changed on another device. Reload before editing.",
+          );
+          catalog ??= new Set((await read(catalogPath))?.data.map((t) => t[0]));
+          check(
+            catalog.size,
+            "Ticker directory is updating. Try again shortly.",
+          );
+          if (b.action === "fill") {
+            fillEmpty(s, user.name, b.pick, catalog, clock());
+          } else if (b.action === "save") {
+            check(now < LOCK, "Draft lists are locked.");
+            validateList(b.list, catalog);
+            user.list = b.list;
+          } else {
+            const w = activeWindow(clock());
+            check(w && w.date === b.date && s.market, "Reshuffles are closed.");
+            validateChanges(b.changes, score(s).board, user.name, catalog);
+            user.changes[w.date] = b.changes;
+          }
+          user.lastMutation = mutation;
+          user.saved = clock();
+          user.revision++;
         }
-        user.saved = now;
-        user.revision++;
       } else if (b.action === "leave") {
         check(now < LOCK, "Registration has closed.");
         s.players = s.players.filter((p) => p !== user);
         user = null;
         setCookie = cookie("", 0);
       } else check(b.action === "read", "Unknown request.");
-      if (before !== JSON.stringify(s) || (!current && job)) {
+      if (before !== JSON.stringify(s)) {
+        // The catalog read, registration hash or a conflicting save can
+        // straddle a deadline. Verify the cutoff on every write attempt.
+        const commitTime = clock();
+        if (!job) {
+          if (["join", "leave", "save"].includes(b.action))
+            check(
+              commitTime < LOCK,
+              "Registration and draft lists are locked.",
+            );
+          if (b.action === "fill")
+            check(canFill(s.draft, commitTime), "Empty slots are closed.");
+          if (b.action === "swap")
+            check(
+              activeWindow(commitTime)?.date === b.date,
+              "Reshuffles are closed.",
+            );
+        }
         try {
-          await write(statePath, s, current?.etag);
+          await write(statePath, s, current.etag);
         } catch (e) {
-          if (e instanceof BlobPreconditionFailedError || !current) continue;
+          if (e instanceof BlobPreconditionFailedError) continue;
           throw e;
         }
       }
       if (setCookie) res.setHeader("Set-Cookie", setCookie);
-      if (job)
+      if (job) {
+        const directory = await read(catalogPath);
+        if (now < LOCK && directory) preflight(s, directory.data);
         return res.json({
           ready: !!s.draft,
           tickers: required(s, now),
           through: s.market?.dates.at(-1),
           delayed: s.market?.delayed?.length || 0,
-          catalog: !!(await read(catalogPath)),
+          catalog: !!directory,
         });
+      }
       return res.json(view(s, user, now));
     }
     return res

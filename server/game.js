@@ -30,12 +30,16 @@ export function draw(players, rand = randomInt) {
       picks.push({ name, round, pick });
     }
   }
-  return { order, picks };
+  const draft = { order, picks };
+  startingPicks({ draft });
+  return draft;
 }
 
 // Keep the draw immutable. Only the starting holdings include later claims.
 function startingPicks(state) {
-  return (state.draft?.picks || []).map((event) => {
+  if (!state.draft) return [];
+  const { order } = state.draft;
+  const picks = state.draft.picks.map((event) => {
     if (event.pick) return event;
     return (
       state.fills?.find(
@@ -43,7 +47,35 @@ function startingPicks(state) {
       ) ?? event
     );
   });
+  const held = new Set();
+  check(
+    new Set(order).size === order.length && picks.length === order.length * 5,
+    "Invalid draft size.",
+  );
+  for (const name of order) {
+    const slots = picks.filter((e) => e.name === name);
+    check(
+      slots.length === 5 && slots.every((e, i) => e.round === i + 1),
+      "Invalid draft slots.",
+    );
+    checkHoldings(slots, held);
+  }
+  return picks;
 }
+
+function checkHoldings(slots, held) {
+  const own = new Set();
+  for (const { pick } of slots) {
+    if (pick === null) continue;
+    check(
+      !held.has(pick) && !own.has(symbol(pick)),
+      "Conflicting positions. Settlement stopped.",
+    );
+    held.add(pick);
+    own.add(symbol(pick));
+  }
+}
+
 export function fillEmpty(state, name, pick, catalog, now) {
   check(
     canFill(state.draft, now),
@@ -130,7 +162,7 @@ const slot = (pick, amount, entry, date) => ({
 
 // Recompute on a single split-adjusted basis. Trades persist as slot changes,
 // so neither a split nor a new closing price can ever rerun a claim contest.
-export function score(state) {
+export function score(state, { closures, delayed } = {}) {
   const { order } = state.draft;
   const picks = startingPicks(state);
   const { quotes = {}, dates = [] } = state.market || {};
@@ -145,9 +177,22 @@ export function score(state) {
   const trades = {};
   for (const date of dates.length ? dates : [BASE]) {
     for (const player of players) {
-      for (const s of player.slots) {
+      for (const [i, s] of player.slots.entries()) {
         const close = price(s.pick, date);
-        if (!s.entry || !close || s.value === 0) continue;
+        if (!s.pick || s.value === 0) continue;
+        if (!close) delayed?.add(symbol(s.pick));
+        const key = s.pick.startsWith("-")
+          ? JSON.stringify([player.name, i, s.date, s.pick])
+          : null;
+        // A released short can be claimed by another player. A later price
+        // correction must never restore the former owner's position.
+        if (key && state.closures?.[key] === date) {
+          s.value = 0;
+          s.closed = date;
+          s.pick = null;
+          continue;
+        }
+        if (!s.entry || !close) continue;
         s.price = close;
         const ratio = close / s.entry;
         s.value = Math.max(
@@ -155,6 +200,7 @@ export function score(state) {
           s.amount * (s.pick.startsWith("-") ? 2 - ratio : ratio),
         );
         if (s.value === 0) {
+          if (closures && key) closures[key] = date;
           s.closed = date;
           s.pick = null;
         }
@@ -164,10 +210,21 @@ export function score(state) {
     // Use that close, not the priority-day quote or a later portfolio value.
     if (state.trades?.[date]) {
       trades[date] = [];
+      const replaced = new Set();
+      const occupied = new Set(
+        players.flatMap((p) => p.slots.map((s) => s.pick)),
+      );
       for (const trade of state.trades[date]) {
         const slots = players.find((p) => p.name === trade.name).slots;
         const old = slots[trade.index];
+        const id = JSON.stringify([trade.name, trade.index]);
+        check(
+          !replaced.has(id) && !occupied.has(trade.pick),
+          "Conflicting transfer. Settlement stopped.",
+        );
+        replaced.add(id);
         if (old.value <= 0) continue;
+        if (!price(trade.pick, date)) delayed?.add(symbol(trade.pick));
         trades[date].push({
           ...trade,
           from: old.pick,
@@ -180,6 +237,8 @@ export function score(state) {
           date,
         );
       }
+      const held = new Set();
+      for (const player of players) checkHoldings(player.slots, held);
     }
     points.push({
       date,
@@ -208,6 +267,8 @@ export function resolve(state, w, board) {
     .reverse()
     .map((p) => ({
       name: p.name,
+      slots: p.slots,
+      reserved: new Set(),
       requests: (
         state.players.find((u) => u.name === p.name).changes[w.date] || []
       )
@@ -215,18 +276,26 @@ export function resolve(state, w, board) {
         .filter((x) => x.pick),
     }));
   for (let pass = 0; pass < 5; pass++) {
-    for (const { name, requests } of pass % 2
+    for (const { name, requests, slots, reserved } of pass % 2
       ? [...queues].reverse()
       : queues) {
       const request = requests[pass];
       if (
         !request ||
         taken.has(request.pick) ||
-        board.find((p) => p.name === name).slots[request.index].value <= 0
+        !slots[request.index]?.value ||
+        reserved.has(symbol(request.pick)) ||
+        slots.some(
+          (s, i) =>
+            i !== request.index &&
+            s.pick &&
+            symbol(s.pick) === symbol(request.pick),
+        )
       )
         continue;
       results.push({ name, ...request });
       taken.add(request.pick);
+      reserved.add(symbol(request.pick));
     }
   }
   return results;
@@ -256,11 +325,14 @@ export function required(state, now) {
   const symbols = new Set(["SPY", "QQQ"]);
   for (const event of startingPicks(state))
     if (event.pick) symbols.add(symbol(event.pick));
-  for (const w of WINDOWS)
-    if (now >= w.lock)
-      for (const player of state.players)
-        for (const p of player.changes[w.date] || [])
-          if (p) symbols.add(symbol(p));
+  for (const w of WINDOWS) {
+    if (now < w.lock) continue;
+    const settled = state.trades[w.date];
+    const picks = settled
+      ? settled.map((t) => t.pick)
+      : state.players.flatMap((p) => p.changes[w.date] || []);
+    for (const pick of picks) if (pick) symbols.add(symbol(pick));
+  }
   return [...symbols];
 }
 export function acceptMarket(state, market, now, cutoff) {
@@ -300,19 +372,8 @@ export function acceptMarket(state, market, now, cutoff) {
   // Only dates actually held matter. A former holding or an unsuccessful
   // claim should never block later scores, even if it is delisted.
   const delayed = new Set();
-  for (const event of startingPicks(state)) {
-    let pick = event.pick;
-    for (const date of dates) {
-      if (pick && !good(quotes[symbol(pick)]?.[date]))
-        delayed.add(symbol(pick));
-      const change = state.trades[date]?.find(
-        (t) => t.name === event.name && t.index === event.round - 1,
-      );
-      if (change) {
-        pick = change.pick;
-        if (!good(quotes[symbol(pick)]?.[date])) delayed.add(symbol(pick));
-      }
-    }
-  }
+  const closures = { ...state.closures };
+  score(state, { closures, delayed });
+  state.closures = closures;
   state.market.delayed = [...delayed];
 }
