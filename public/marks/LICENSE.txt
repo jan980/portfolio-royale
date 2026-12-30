@@ -1,0 +1,31 @@
+From https://github.com/logoapi/logo-api. Files under tickers/ are CC0. The official marks TSLA GE CVX WMT T AXP ABBV HON SCHW MCD VOO VTI PG identify their companies only.
+
+# License for official/
+
+The files in this folder are the trademarks and logos of their respective owners. They are reproduced unchanged from the companies' own brand or press pages, so that software can identify the company. They are not CC0 and not MIT, and they are not covered by the CC0 license of the rest of this repository.
+
+You may use them to refer to the company they identify. No endorsement, sponsorship or affiliation is implied. Do not alter them, do not present them as your own, and do not redistribute them in bulk as a logo collection.
+
+Trademark owners can ask for a change or removal at https://logoapi.sh/claim.
+
+MIT License
+
+Copyright (c) 2026 H. Tech Innovation LLC
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

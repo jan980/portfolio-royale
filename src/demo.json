@@ -1,0 +1,1037 @@
+{
+  "draft": {
+    "order": [
+      "Mila",
+      "Felix",
+      "Luca",
+      "Sofia",
+      "Lina",
+      "Lucy",
+      "Leo",
+      "Noah",
+      "Alex",
+      "Nina",
+      "Maya",
+      "Hugo",
+      "Theo",
+      "Finn",
+      "Eva",
+      "Arthur",
+      "Sam",
+      "Ida",
+      "Ben",
+      "Ava"
+    ],
+    "picks": [
+      {
+        "name": "Mila",
+        "round": 1,
+        "pick": "SPY"
+      },
+      {
+        "name": "Felix",
+        "round": 1,
+        "pick": "AAPL"
+      },
+      {
+        "name": "Luca",
+        "round": 1,
+        "pick": "AMZN"
+      },
+      {
+        "name": "Sofia",
+        "round": 1,
+        "pick": "LLY"
+      },
+      {
+        "name": "Lina",
+        "round": 1,
+        "pick": "COST"
+      },
+      {
+        "name": "Lucy",
+        "round": 1,
+        "pick": "GOOGL"
+      },
+      {
+        "name": "Leo",
+        "round": 1,
+        "pick": "-TSLA"
+      },
+      {
+        "name": "Noah",
+        "round": 1,
+        "pick": "COIN"
+      },
+      {
+        "name": "Alex",
+        "round": 1,
+        "pick": "TSLA"
+      },
+      {
+        "name": "Nina",
+        "round": 1,
+        "pick": "RKLB"
+      },
+      {
+        "name": "Maya",
+        "round": 1,
+        "pick": "WMT"
+      },
+      {
+        "name": "Hugo",
+        "round": 1,
+        "pick": "CAT"
+      },
+      {
+        "name": "Theo",
+        "round": 1,
+        "pick": "PLTR"
+      },
+      {
+        "name": "Finn",
+        "round": 1,
+        "pick": "TSM"
+      },
+      {
+        "name": "Eva",
+        "round": 1,
+        "pick": "KO"
+      },
+      {
+        "name": "Arthur",
+        "round": 1,
+        "pick": "NVDA"
+      },
+      {
+        "name": "Sam",
+        "round": 1,
+        "pick": "MSFT"
+      },
+      {
+        "name": "Ida",
+        "round": 1,
+        "pick": "META"
+      },
+      {
+        "name": "Ben",
+        "round": 1,
+        "pick": "XOM"
+      },
+      {
+        "name": "Ava",
+        "round": 1,
+        "pick": "AMD"
+      },
+      {
+        "name": "Ava",
+        "round": 2,
+        "pick": "AVGO"
+      },
+      {
+        "name": "Ben",
+        "round": 2,
+        "pick": "CVX"
+      },
+      {
+        "name": "Ida",
+        "round": 2,
+        "pick": "-AAPL"
+      },
+      {
+        "name": "Sam",
+        "round": 2,
+        "pick": "NFLX"
+      },
+      {
+        "name": "Arthur",
+        "round": 2,
+        "pick": "DIS"
+      },
+      {
+        "name": "Eva",
+        "round": 2,
+        "pick": "PEP"
+      },
+      {
+        "name": "Finn",
+        "round": 2,
+        "pick": "ASML"
+      },
+      {
+        "name": "Theo",
+        "round": 2,
+        "pick": "SMCI"
+      },
+      {
+        "name": "Hugo",
+        "round": 2,
+        "pick": "DE"
+      },
+      {
+        "name": "Maya",
+        "round": 2,
+        "pick": "HD"
+      },
+      {
+        "name": "Nina",
+        "round": 2,
+        "pick": "ASTS"
+      },
+      {
+        "name": "Alex",
+        "round": 2,
+        "pick": "-NVDA"
+      },
+      {
+        "name": "Noah",
+        "round": 2,
+        "pick": "MSTR"
+      },
+      {
+        "name": "Leo",
+        "round": 2,
+        "pick": "-PLTR"
+      },
+      {
+        "name": "Lucy",
+        "round": 2,
+        "pick": "-SPY"
+      },
+      {
+        "name": "Lina",
+        "round": 2,
+        "pick": "BRK-B"
+      },
+      {
+        "name": "Sofia",
+        "round": 2,
+        "pick": "NVO"
+      },
+      {
+        "name": "Luca",
+        "round": 2,
+        "pick": "JPM"
+      },
+      {
+        "name": "Felix",
+        "round": 2,
+        "pick": "CRM"
+      },
+      {
+        "name": "Mila",
+        "round": 2,
+        "pick": "QQQ"
+      },
+      {
+        "name": "Mila",
+        "round": 3,
+        "pick": "GLD"
+      },
+      {
+        "name": "Felix",
+        "round": 3,
+        "pick": "ADBE"
+      },
+      {
+        "name": "Luca",
+        "round": 3,
+        "pick": "GS"
+      },
+      {
+        "name": "Sofia",
+        "round": 3,
+        "pick": "UNH"
+      },
+      {
+        "name": "Lina",
+        "round": 3,
+        "pick": "V"
+      },
+      {
+        "name": "Lucy",
+        "round": 3,
+        "pick": "-QQQ"
+      },
+      {
+        "name": "Leo",
+        "round": 3,
+        "pick": "-MSTR"
+      },
+      {
+        "name": "Noah",
+        "round": 3,
+        "pick": "IBIT"
+      },
+      {
+        "name": "Alex",
+        "round": 3,
+        "pick": "-META"
+      },
+      {
+        "name": "Nina",
+        "round": 3,
+        "pick": "SOFI"
+      },
+      {
+        "name": "Maya",
+        "round": 3,
+        "pick": "TGT"
+      },
+      {
+        "name": "Hugo",
+        "round": 3,
+        "pick": "GE"
+      },
+      {
+        "name": "Theo",
+        "round": 3,
+        "pick": "MU"
+      },
+      {
+        "name": "Finn",
+        "round": 3,
+        "pick": "INTC"
+      },
+      {
+        "name": "Eva",
+        "round": 3,
+        "pick": "PG"
+      },
+      {
+        "name": "Arthur",
+        "round": 3,
+        "pick": "T"
+      },
+      {
+        "name": "Sam",
+        "round": 3,
+        "pick": "F"
+      },
+      {
+        "name": "Ida",
+        "round": 3,
+        "pick": "-NFLX"
+      },
+      {
+        "name": "Ben",
+        "round": 3,
+        "pick": "OXY"
+      },
+      {
+        "name": "Ava",
+        "round": 3,
+        "pick": "QCOM"
+      },
+      {
+        "name": "Ava",
+        "round": 4,
+        "pick": "ARM"
+      },
+      {
+        "name": "Ben",
+        "round": 4,
+        "pick": "COP"
+      },
+      {
+        "name": "Ida",
+        "round": 4,
+        "pick": "ORCL"
+      },
+      {
+        "name": "Sam",
+        "round": 4,
+        "pick": "GM"
+      },
+      {
+        "name": "Arthur",
+        "round": 4,
+        "pick": "VZ"
+      },
+      {
+        "name": "Eva",
+        "round": 4,
+        "pick": "JNJ"
+      },
+      {
+        "name": "Finn",
+        "round": 4,
+        "pick": "TXN"
+      },
+      {
+        "name": "Theo",
+        "round": 4,
+        "pick": "-INTC"
+      },
+      {
+        "name": "Hugo",
+        "round": 4,
+        "pick": "HON"
+      },
+      {
+        "name": "Maya",
+        "round": 4,
+        "pick": "LOW"
+      },
+      {
+        "name": "Nina",
+        "round": 4,
+        "pick": "HOOD"
+      },
+      {
+        "name": "Alex",
+        "round": 4,
+        "pick": "-AMZN"
+      },
+      {
+        "name": "Noah",
+        "round": 4,
+        "pick": "IREN"
+      },
+      {
+        "name": "Leo",
+        "round": 4,
+        "pick": "-COIN"
+      },
+      {
+        "name": "Lucy",
+        "round": 4,
+        "pick": "GDX"
+      },
+      {
+        "name": "Lina",
+        "round": 4,
+        "pick": "MA"
+      },
+      {
+        "name": "Sofia",
+        "round": 4,
+        "pick": "ABBV"
+      },
+      {
+        "name": "Luca",
+        "round": 4,
+        "pick": "AXP"
+      },
+      {
+        "name": "Felix",
+        "round": 4,
+        "pick": "NOW"
+      },
+      {
+        "name": "Mila",
+        "round": 4,
+        "pick": "VOO"
+      },
+      {
+        "name": "Mila",
+        "round": 5,
+        "pick": "IWM"
+      },
+      {
+        "name": "Felix",
+        "round": 5,
+        "pick": "INTU"
+      },
+      {
+        "name": "Luca",
+        "round": 5,
+        "pick": "C"
+      },
+      {
+        "name": "Sofia",
+        "round": 5,
+        "pick": "MRK"
+      },
+      {
+        "name": "Lina",
+        "round": 5,
+        "pick": "BLK"
+      },
+      {
+        "name": "Lucy",
+        "round": 5,
+        "pick": "XLU"
+      },
+      {
+        "name": "Leo",
+        "round": 5,
+        "pick": "-HOOD"
+      },
+      {
+        "name": "Noah",
+        "round": 5,
+        "pick": "RIOT"
+      },
+      {
+        "name": "Alex",
+        "round": 5,
+        "pick": "-MSFT"
+      },
+      {
+        "name": "Nina",
+        "round": 5,
+        "pick": "RBLX"
+      },
+      {
+        "name": "Maya",
+        "round": 5,
+        "pick": "SBUX"
+      },
+      {
+        "name": "Hugo",
+        "round": 5,
+        "pick": "LMT"
+      },
+      {
+        "name": "Theo",
+        "round": 5,
+        "pick": "-AMD"
+      },
+      {
+        "name": "Finn",
+        "round": 5,
+        "pick": "LRCX"
+      },
+      {
+        "name": "Eva",
+        "round": 5,
+        "pick": "MO"
+      },
+      {
+        "name": "Arthur",
+        "round": 5,
+        "pick": null
+      },
+      {
+        "name": "Sam",
+        "round": 5,
+        "pick": null
+      },
+      {
+        "name": "Ida",
+        "round": 5,
+        "pick": "IBM"
+      },
+      {
+        "name": "Ben",
+        "round": 5,
+        "pick": "SLB"
+      },
+      {
+        "name": "Ava",
+        "round": 5,
+        "pick": "AMAT"
+      }
+    ]
+  },
+  "highlights": {
+    "demand": {
+      "SPY": 1,
+      "AAPL": 3,
+      "AMZN": 6,
+      "LLY": 1,
+      "COST": 2,
+      "GOOGL": 5,
+      "-TSLA": 1,
+      "COIN": 2,
+      "TSLA": 5,
+      "RKLB": 2,
+      "WMT": 2,
+      "CAT": 1,
+      "PLTR": 2,
+      "TSM": 5,
+      "KO": 1,
+      "NVDA": 6,
+      "MSFT": 5,
+      "META": 5,
+      "XOM": 1,
+      "AMD": 4,
+      "AVGO": 3,
+      "CVX": 1,
+      "-AAPL": 1,
+      "NFLX": 2,
+      "DIS": 1,
+      "PEP": 1,
+      "ASML": 2,
+      "SMCI": 1,
+      "DE": 1,
+      "HD": 1,
+      "ASTS": 1,
+      "-NVDA": 1,
+      "MSTR": 1,
+      "-PLTR": 1,
+      "-SPY": 1,
+      "BRK-B": 2,
+      "NVO": 1,
+      "JPM": 2,
+      "CRM": 1,
+      "QQQ": 1,
+      "GLD": 2,
+      "ADBE": 1,
+      "GS": 1,
+      "UNH": 1,
+      "V": 2,
+      "-QQQ": 1,
+      "-MSTR": 2,
+      "IBIT": 1,
+      "-META": 1,
+      "SOFI": 2,
+      "TGT": 1,
+      "GE": 1,
+      "MU": 2,
+      "INTC": 1,
+      "PG": 1,
+      "T": 1,
+      "F": 1,
+      "-NFLX": 1,
+      "OXY": 1,
+      "QCOM": 1,
+      "ARM": 2,
+      "COP": 1,
+      "ORCL": 1,
+      "GM": 1,
+      "VZ": 1,
+      "JNJ": 2,
+      "TXN": 1,
+      "-INTC": 1,
+      "HON": 1,
+      "LOW": 1,
+      "HOOD": 2,
+      "-AMZN": 1,
+      "IREN": 1,
+      "-COIN": 1,
+      "GDX": 1,
+      "MA": 2,
+      "ABBV": 1,
+      "AXP": 1,
+      "NOW": 1,
+      "VOO": 1,
+      "IWM": 1,
+      "INTU": 1,
+      "C": 1,
+      "MRK": 1,
+      "BLK": 1,
+      "XLU": 1,
+      "-HOOD": 1,
+      "RIOT": 1,
+      "-MSFT": 1,
+      "RBLX": 1,
+      "SBUX": 1,
+      "LMT": 1,
+      "-AMD": 1,
+      "LRCX": 1,
+      "MO": 1,
+      "IBM": 1,
+      "SLB": 1,
+      "AMAT": 1
+    },
+    "awards": [
+      {
+        "winners": [
+          "Mila",
+          "Felix",
+          "Luca",
+          "Sofia",
+          "Lina",
+          "Noah",
+          "Nina",
+          "Maya",
+          "Hugo",
+          "Finn",
+          "Eva",
+          "Ben",
+          "Ava"
+        ],
+        "detail": "5 long positions"
+      },
+      {
+        "winners": [
+          "Leo"
+        ],
+        "detail": "5 short positions"
+      },
+      {
+        "winners": [
+          "Mila",
+          "Leo",
+          "Hugo",
+          "Theo",
+          "Ben"
+        ],
+        "detail": "5 top-five picks won"
+      },
+      {
+        "winners": [
+          "Felix",
+          "Arthur",
+          "Sam"
+        ],
+        "detail": "4 top-five picks lost"
+      },
+      {
+        "winners": [
+          "Luca",
+          "Ava"
+        ],
+        "detail": "6 rival requests"
+      },
+      {
+        "winners": [
+          "Sofia",
+          "Hugo",
+          "Ben"
+        ],
+        "detail": "5 uncontested picks"
+      },
+      {
+        "winners": [
+          "Leo",
+          "Alex"
+        ],
+        "detail": "5 head-to-heads"
+      }
+    ],
+    "heartbreak": {
+      "AAPL": 1,
+      "AMZN": 1,
+      "TSLA": 1,
+      "NVDA": 1,
+      "MSFT": 1
+    }
+  },
+  "catalog": [
+    [
+      "SPY",
+      "SPDR S&P 500 ETF"
+    ],
+    [
+      "AAPL",
+      "Apple"
+    ],
+    [
+      "AMZN",
+      "Amazon"
+    ],
+    [
+      "LLY",
+      "Eli Lilly"
+    ],
+    [
+      "COST",
+      "Costco"
+    ],
+    [
+      "GOOGL",
+      "Alphabet"
+    ],
+    [
+      "TSLA",
+      "Tesla"
+    ],
+    [
+      "COIN",
+      "Coinbase"
+    ],
+    [
+      "RKLB",
+      "Rocket Lab"
+    ],
+    [
+      "WMT",
+      "Walmart"
+    ],
+    [
+      "CAT",
+      "Caterpillar"
+    ],
+    [
+      "PLTR",
+      "Palantir"
+    ],
+    [
+      "TSM",
+      "Taiwan Semiconductor"
+    ],
+    [
+      "KO",
+      "Coca-Cola"
+    ],
+    [
+      "NVDA",
+      "NVIDIA"
+    ],
+    [
+      "MSFT",
+      "Microsoft"
+    ],
+    [
+      "META",
+      "Meta Platforms"
+    ],
+    [
+      "XOM",
+      "Exxon Mobil"
+    ],
+    [
+      "AMD",
+      "Advanced Micro Devices"
+    ],
+    [
+      "AVGO",
+      "Broadcom"
+    ],
+    [
+      "CVX",
+      "Chevron"
+    ],
+    [
+      "NFLX",
+      "Netflix"
+    ],
+    [
+      "DIS",
+      "Walt Disney"
+    ],
+    [
+      "PEP",
+      "PepsiCo"
+    ],
+    [
+      "ASML",
+      "ASML Holding"
+    ],
+    [
+      "SMCI",
+      "Super Micro Computer"
+    ],
+    [
+      "DE",
+      "Deere & Company"
+    ],
+    [
+      "HD",
+      "Home Depot"
+    ],
+    [
+      "ASTS",
+      "AST SpaceMobile"
+    ],
+    [
+      "MSTR",
+      "Strategy"
+    ],
+    [
+      "BRK-B",
+      "Berkshire Hathaway"
+    ],
+    [
+      "NVO",
+      "Novo Nordisk"
+    ],
+    [
+      "JPM",
+      "JPMorgan Chase"
+    ],
+    [
+      "CRM",
+      "Salesforce"
+    ],
+    [
+      "QQQ",
+      "Invesco QQQ Trust"
+    ],
+    [
+      "GLD",
+      "SPDR Gold Shares"
+    ],
+    [
+      "ADBE",
+      "Adobe"
+    ],
+    [
+      "GS",
+      "Goldman Sachs"
+    ],
+    [
+      "UNH",
+      "UnitedHealth Group"
+    ],
+    [
+      "V",
+      "Visa"
+    ],
+    [
+      "IBIT",
+      "iShares Bitcoin Trust"
+    ],
+    [
+      "SOFI",
+      "SoFi Technologies"
+    ],
+    [
+      "TGT",
+      "Target"
+    ],
+    [
+      "GE",
+      "GE Aerospace"
+    ],
+    [
+      "MU",
+      "Micron Technology"
+    ],
+    [
+      "INTC",
+      "Intel"
+    ],
+    [
+      "PG",
+      "Procter & Gamble"
+    ],
+    [
+      "T",
+      "AT&T"
+    ],
+    [
+      "F",
+      "Ford Motor"
+    ],
+    [
+      "OXY",
+      "Occidental Petroleum"
+    ],
+    [
+      "QCOM",
+      "Qualcomm"
+    ],
+    [
+      "ARM",
+      "Arm Holdings"
+    ],
+    [
+      "COP",
+      "ConocoPhillips"
+    ],
+    [
+      "ORCL",
+      "Oracle"
+    ],
+    [
+      "GM",
+      "General Motors"
+    ],
+    [
+      "VZ",
+      "Verizon"
+    ],
+    [
+      "JNJ",
+      "Johnson & Johnson"
+    ],
+    [
+      "TXN",
+      "Texas Instruments"
+    ],
+    [
+      "HON",
+      "Honeywell"
+    ],
+    [
+      "LOW",
+      "Lowe’s"
+    ],
+    [
+      "HOOD",
+      "Robinhood"
+    ],
+    [
+      "IREN",
+      "IREN"
+    ],
+    [
+      "GDX",
+      "VanEck Gold Miners ETF"
+    ],
+    [
+      "MA",
+      "Mastercard"
+    ],
+    [
+      "ABBV",
+      "AbbVie"
+    ],
+    [
+      "AXP",
+      "American Express"
+    ],
+    [
+      "NOW",
+      "ServiceNow"
+    ],
+    [
+      "VOO",
+      "Vanguard S&P 500 ETF"
+    ],
+    [
+      "IWM",
+      "iShares Russell 2000 ETF"
+    ],
+    [
+      "INTU",
+      "Intuit"
+    ],
+    [
+      "C",
+      "Citigroup"
+    ],
+    [
+      "MRK",
+      "Merck"
+    ],
+    [
+      "BLK",
+      "BlackRock"
+    ],
+    [
+      "XLU",
+      "Utilities Select Sector SPDR"
+    ],
+    [
+      "RIOT",
+      "Riot Platforms"
+    ],
+    [
+      "RBLX",
+      "Roblox"
+    ],
+    [
+      "SBUX",
+      "Starbucks"
+    ],
+    [
+      "LMT",
+      "Lockheed Martin"
+    ],
+    [
+      "LRCX",
+      "Lam Research"
+    ],
+    [
+      "MO",
+      "Altria"
+    ],
+    [
+      "IBM",
+      "IBM"
+    ],
+    [
+      "SLB",
+      "SLB"
+    ],
+    [
+      "AMAT",
+      "Applied Materials"
+    ]
+  ]
+}

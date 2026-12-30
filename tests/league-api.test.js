@@ -123,6 +123,7 @@ test("20 simultaneous edits survive contention and parallel draws agree without 
         r.code === 200 &&
         r.body.draft === null &&
         !r.body.board &&
+        !r.body.highlights &&
         r.body.roster.every((p) => !p.list),
     ),
   );

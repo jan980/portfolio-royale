@@ -20,6 +20,7 @@ import {
   issueDate,
   END,
 } from "../src/lib/rules.js";
+import { highlights } from "../server/highlights.js";
 import { latestEligibleDate } from "../src/lib/history.js";
 
 const derive = promisify(scrypt);
@@ -105,6 +106,7 @@ function view(s, user, now) {
       ready: p.list.length >= 10,
     })),
     draft: visible || null,
+    highlights: visible ? highlights(s) : undefined,
     fills: visible ? s.fills || [] : undefined,
     ...scores,
     asOf: dates.at(-1),

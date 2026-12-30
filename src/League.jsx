@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   LOCK,
   REVEAL,
-  PACE,
-  FIRST_PICK,
   FILL_END,
   canFill,
   revealEnd,
@@ -24,6 +22,9 @@ import {
 import { reshuffleNews } from "./lib/reshuffle-news.js";
 import PerformanceChart from "./PerformanceChart.jsx";
 import "./league.css";
+import Broadcast from "./Broadcast.jsx";
+import { rivalries } from "./lib/broadcast.js";
+import { enableSound, playCue } from "./lib/cues.js";
 
 const colors = Object.values(PLAYER_COLORS);
 const day = 86400000;
@@ -56,7 +57,8 @@ function Rules() {
         <b>January 2 · Berlin time.</b> Save 10–15 different tickers by 13:00.
         Everyone with a valid list enters the random five-round snake draft.
         Each turn takes your highest available choice. The order reverses every
-        round. The shared reveal starts at 17:00. Attendance is optional.
+        round. The shared reveal starts at 17:00 with a reverse lottery, eight
+        seconds per pick and post-draft awards. Attendance is optional.
       </p>
       <p>
         <b>$100,000 each.</b> Five $20,000 slots. One long and one short per
@@ -369,183 +371,6 @@ function Roster({ s }) {
     </aside>
   );
 }
-function Replay({ s, now, live, close }) {
-  const { order, picks } = s.draft;
-  const [step, setStep] = useState(1),
-    [playing, play] = useState(false);
-  const count = live
-    ? Math.max(
-        0,
-        Math.min(picks.length, Math.floor((now - FIRST_PICK) / PACE) + 1),
-      )
-    : step;
-  const current = picks[count - 1];
-  const board = useRef(null);
-  useEffect(() => {
-    const grid = board.current;
-    const active = grid?.querySelector(".latest");
-    if (!active) return;
-    const header = grid.firstElementChild.offsetHeight;
-    const top = active.offsetTop,
-      bottom = top + active.offsetHeight;
-    if (
-      top < grid.scrollTop + header ||
-      bottom > grid.scrollTop + grid.clientHeight
-    )
-      grid.scrollTop =
-        top - (grid.clientHeight - header - active.offsetHeight) / 2 - header;
-  }, [count]);
-  useEffect(() => {
-    if (!live && playing && step < picks.length) {
-      const t = setTimeout(() => setStep(step + 1), 1800);
-      return () => clearTimeout(t);
-    }
-  }, [playing, step, live, picks.length]);
-  if (!current)
-    return (
-      <section>
-        <small>
-          Live draw · Round one starts in {Math.ceil((FIRST_PICK - now) / 1000)}
-          s
-        </small>
-        <h1>Picking order</h1>
-        <ol className="order">
-          {order.map((name) => (
-            <li key={name}>{name}</li>
-          ))}
-        </ol>
-      </section>
-    );
-  const rival =
-    current.pick &&
-    picks
-      .slice(0, count - 1)
-      .find((p) => p.pick && symbol(p.pick) === symbol(current.pick));
-  const openSlots = picks.slice(0, count).filter((p) => !p.pick).length;
-  return (
-    <section>
-      <small>
-        {live ? "Live reveal" : "Draft replay"} · Round {current.round} of 5 ·
-        Pick {count} of {picks.length}
-      </small>
-      <h1 aria-live="polite">
-        {current.name}{" "}
-        {current.pick ? (
-          <>
-            takes <Pick pick={current.pick} />
-          </>
-        ) : (
-          "has an open slot"
-        )}
-      </h1>
-      {rival && (
-        <div className="matchup">
-          {rival.name} went {rival.pick.startsWith("-") ? "short" : "long"} on{" "}
-          {symbol(rival.pick)}. Now it’s {current.name} vs. {rival.name}.
-        </div>
-      )}
-      {!current.pick && (
-        <div className="matchup">
-          The list ran out. This $20,000 slot was left open for a follow-up
-          pick.
-        </div>
-      )}
-      <p>
-        {picks[count]
-          ? "Up next · " + picks[count].name
-          : "Draft complete · " +
-            (picks.length - openSlots) +
-            " picks · " +
-            openSlots +
-            " open slots"}
-      </p>
-      <div className="ticks replay-progress">
-        {picks.map((_, i) => (
-          <i className={i < count ? "filled" : ""} key={i} />
-        ))}
-      </div>
-      {!live && (
-        <div className="tools">
-          <button
-            onClick={() => {
-              if (step === picks.length) setStep(1);
-              play(!playing || step === picks.length);
-            }}
-          >
-            {step === picks.length ? "Restart" : playing ? "Pause" : "Play"}
-          </button>
-          <button
-            disabled={step === 1}
-            onClick={() => {
-              play(false);
-              setStep(step - 1);
-            }}
-          >
-            Back
-          </button>
-          <button
-            disabled={step === picks.length}
-            onClick={() => {
-              play(false);
-              setStep(step + 1);
-            }}
-          >
-            Next
-          </button>
-          <button
-            onClick={() => {
-              play(false);
-              setStep(picks.length);
-            }}
-            disabled={step === picks.length}
-          >
-            Finish
-          </button>
-          <button className="ink" onClick={close}>
-            Standings
-          </button>
-        </div>
-      )}
-      <div
-        ref={board}
-        className="gridboard"
-        role="region"
-        aria-label="Draft picks in order"
-        tabIndex={0}
-      >
-        <div>
-          <span>Round</span>
-          {[1, 2, 3, 4, 5].map((r) => (
-            <span key={r}>
-              {r}
-              {r % 2 ? " ↓" : " ↑"}
-            </span>
-          ))}
-        </div>
-        {order.map((name) => (
-          <div key={name}>
-            <b>{name}</b>
-            {picks
-              .filter((p) => p.name === name)
-              .map((p) => (
-                <div key={p.round} className={p === current ? "latest" : ""}>
-                  {picks.indexOf(p) < count ? (
-                    p.pick ? (
-                      <Pick pick={p.pick} />
-                    ) : (
-                      "Open"
-                    )
-                  ) : (
-                    "·"
-                  )}
-                </div>
-              ))}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
 function OpenSlots({ s, now, catalog, busy, send }) {
   const own = s.board.find((p) => p.name === s.name);
   if (!own || !canFill(s.draft, now)) return null;
@@ -676,6 +501,18 @@ function ReshuffleNotice({ news, onOpen }) {
     </section>
   );
 }
+function matchupText(pair) {
+  const side = (p) =>
+    p.name + (p.change === null ? "" : " " + percent(p.change));
+  return (
+    pair.ticker +
+    " · " +
+    side(pair.long) +
+    " long vs " +
+    side(pair.short) +
+    " short"
+  );
+}
 function Edition({ s, now, onOpen }) {
   const [copied, status] = useState("");
   const date = [issueDate(now), "2028-01-01"].sort()[0];
@@ -732,7 +569,9 @@ function Edition({ s, now, onOpen }) {
   const ahead = names.filter(
     (name) => last.values[name].value > last.benchmark?.value,
   ).length;
+  const duel = rivalries(s.board)[0];
   const notes = [
+    duel && "Rivalry watch · Since entry · " + matchupText(duel),
     topClimb > 0 &&
       "Biggest climb · " +
         movers +
@@ -814,15 +653,27 @@ function Edition({ s, now, onOpen }) {
     </section>
   );
 }
-function Season({ s, now, catalog, send, busy }) {
+function Season({ s, now, catalog, send, busy, clock, initialSound }) {
   const [tab, setTab] = useState("Standings");
   const [chosen, select] = useState(s.name);
+  const [replayCatalog, setReplayCatalog] = useState([]);
+  useEffect(() => {
+    if (tab === "Replay" && !catalog.length && !replayCatalog.length)
+      request("symbols")
+        .then(setReplayCatalog)
+        .catch(() => {});
+  }, [tab, catalog.length, replayCatalog.length]);
   if (!s.board.length) return <h2>No eligible entries were submitted.</h2>;
   const live = now < revealEnd(s.draft);
   if (live || tab === "Replay")
     return (
-      <Replay s={s} live={live} now={now} close={() => setTab("Standings")} />
+      <Broadcast
+        {...{ s, live, clock, initialSound }}
+        catalog={catalog.length ? catalog : replayCatalog}
+        close={() => setTab("Standings")}
+      />
     );
+  const pairs = rivalries(s.board);
   const player = s.board.find((p) => p.name === chosen) || s.board[0];
   const palette = Object.fromEntries(
     s.draft.order.map((name, i) => [name, colors[i % colors.length]]),
@@ -948,6 +799,17 @@ function Season({ s, now, catalog, send, busy }) {
               </span>
             </div>
           ))}
+          {!!pairs.length && (
+            <details>
+              <summary>Long vs short · {pairs.length} active rivalries</summary>
+              <p>Price returns since each position opened.</p>
+              {pairs.map((pair) => (
+                <div key={pair.ticker} className="line">
+                  {matchupText(pair)}
+                </div>
+              ))}
+            </details>
+          )}
           {!!s.fills?.length && (
             <details>
               <summary>After the draft · {s.fills.length} extra picks</summary>
@@ -995,6 +857,7 @@ function Season({ s, now, catalog, send, busy }) {
 }
 
 export default function League() {
+  const [initialSound, setSound] = useState(false);
   const [s, set] = useState(null),
     [busy, setBusy] = useState(false),
     [error, warn] = useState(""),
@@ -1049,6 +912,7 @@ export default function League() {
     !!s?.name &&
     (s.now < LOCK ||
       !!s.window ||
+      (s.draft && now < revealEnd(s.draft)) ||
       (canFill(s.draft, now) &&
         s.board?.some(
           (p) => p.name === s.name && p.slots.some((slot) => !slot.pick),
@@ -1160,10 +1024,26 @@ export default function League() {
               The reveal starts automatically at 17:00. You can replay it
               anytime.
             </p>
+            <button
+              className="ink"
+              onClick={() =>
+                initialSound
+                  ? setSound(false)
+                  : enableSound().then((ok) => {
+                      setSound(ok);
+                      if (ok) playCue("click");
+                    })
+              }
+            >
+              {initialSound ? "Draft sound on · Mute" : "Enable draft sound"}
+            </button>
             <Roster s={s} />
           </>
         ) : (
-          <Season key={s.name} {...{ s, now, catalog, send, busy }} />
+          <Season
+            key={s.name}
+            {...{ s, now, catalog, send, busy, clock, initialSound }}
+          />
         )}
       </main>
       <Rules />

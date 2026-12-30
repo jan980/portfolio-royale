@@ -259,28 +259,6 @@
   flex-wrap: wrap;
   margin-bottom: 32px;
 }
-.league .gridboard > div {
-  display: grid;
-  grid-template-columns: 1.2fr repeat(5, 1fr);
-  align-items: stretch;
-  border-bottom: 1px solid var(--line);
-}
-.league .gridboard > div > * {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 12px 2px;
-  text-align: center;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.league .gridboard .pick {
-  justify-content: center;
-  gap: 4px;
-}
-.league .latest {
-  background: #e0efde;
-}
 .league button.standing {
   display: grid;
   width: 100%;
@@ -348,14 +326,6 @@
   .league .line .pick {
     gap: 4px;
   }
-  .league .gridboard > div {
-    font-size: 11px;
-    grid-template-columns: 1.1fr repeat(5, 1fr);
-  }
-  .league .gridboard .pick span {
-    font-size: 10px;
-    padding: 2px 3px;
-  }
   .league .tools {
     gap: 5px;
   }
@@ -419,13 +389,6 @@
 .league .entry h1 br:after {
   content: none;
 }
-.league .gridboard > div:first-child {
-  color: #6b6862;
-}
-.league .gridboard > div:not(:first-child) > :first-child {
-  justify-content: flex-start;
-  text-align: left;
-}
 .league .line .num {
   flex-shrink: 0;
 }
@@ -459,39 +422,8 @@
   border-top: 2px dashed;
   margin: 0 7px 4px 0;
 }
-.league .matchup {
-  border-left: 3px solid var(--green);
-  padding: 10px 14px;
-  background: #e8eee6;
-  color: #214e38;
-  font-size: 17px;
-}
-.league .order {
-  padding: 0 0 0 28px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
-  gap: 10px 32px;
-  font-size: 18px;
-  overflow-wrap: anywhere;
-}
-.league .order li::marker {
-  font-size: 14px;
-  color: var(--muted);
-}
-.league .replay-progress {
-  gap: 1px;
-}
-.league .replay-progress i:nth-child(10) {
-  margin-right: 0;
-}
 .league h1 {
   overflow-wrap: anywhere;
-}
-.league .gridboard > div:first-child {
-  position: sticky;
-  top: 0;
-  background: #faf9f6;
-  z-index: 1;
 }
 @media (max-width: 700px) {
   .league .index-row {
@@ -500,13 +432,6 @@
   }
   .league .index-row small {
     display: none;
-  }
-  .league .matchup {
-    font-size: 14px;
-  }
-  .league .order {
-    font-size: 15px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 .league .edition textarea {
@@ -520,22 +445,6 @@
 }
 .league .edition button {
   margin-bottom: 16px;
-}
-
-.league .gridboard {
-  position: relative;
-  max-height: clamp(210px, 45vh, 600px);
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-.league .gridboard > div:has(.latest) {
-  background: #f0f3eb;
-}
-.league .gridboard .latest {
-  background: #d7e9d4;
-}
-.league .gridboard .latest .pick {
-  font-weight: 600;
 }
 
 .league .transfer-news {

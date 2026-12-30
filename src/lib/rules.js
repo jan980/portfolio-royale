@@ -3,9 +3,30 @@ export const END = "2027-12-31";
 export const LOCK = Date.parse("2027-01-02T13:00:00+01:00");
 export const REVEAL = Date.parse("2027-01-02T17:00:00+01:00");
 export const PACE = 8000;
-export const FIRST_PICK = REVEAL + 10000;
+export const INTRO = 4000,
+  LOT = 1000,
+  COUNTDOWN = 4000,
+  BREAK = 5000,
+  PRIZE = 4000,
+  OUTRO = 4000;
+export const AWARDS = [
+  "The Eternal Optimist",
+  "The Doomsday Prophet",
+  "The Lucky Bastard",
+  "The Biggest Loser",
+  "The Sheep",
+  "The Contrarian",
+  "Public Enemy No. 1",
+];
+export const openingLength = (n) => INTRO + n * LOT + COUNTDOWN;
 export const FILL_END = Date.parse("2027-01-03T18:00:00+01:00");
-export const revealEnd = (draft) => FIRST_PICK + draft.picks.length * PACE;
+export const revealEnd = (draft) =>
+  REVEAL +
+  openingLength(draft.order.length) +
+  draft.picks.length * PACE +
+  4 * BREAK +
+  AWARDS.length * PRIZE +
+  OUTRO;
 export function canFill(draft, now) {
   return !!draft && now >= revealEnd(draft) && now < FILL_END;
 }

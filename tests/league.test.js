@@ -178,7 +178,7 @@ test("empty slots open after the reveal only, with a firm Berlin cutoff", () => 
     Array.from({ length: 20 }, (_, i) => person("P" + i, choices.slice(0, 10))),
   );
   const end = revealEnd(s.draft);
-  assert.equal(new Date(end).toISOString(), "2027-01-02T16:13:30.000Z");
+  assert.equal(new Date(end).toISOString(), "2027-01-02T16:14:40.000Z");
   assert.equal(new Date(FILL_END).toISOString(), "2027-01-03T17:00:00.000Z");
   const draft = structuredClone(s.draft);
   const fill = (name, pick, now = end) =>
