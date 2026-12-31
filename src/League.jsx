@@ -101,7 +101,7 @@ function Rules() {
     </details>
   );
 }
-function SignIn({ send, busy, now }) {
+function SignIn({ send, busy, now, error, clearError }) {
   const [join, setJoin] = useState(!!location.hash && !!invite && now < LOCK);
   return (
     <section className="entry">
@@ -155,11 +155,26 @@ function SignIn({ send, busy, now }) {
             autoComplete={join ? "new-password" : "current-password"}
           />
         </label>
+        {error && <div role="alert">{error}</div>}
         <button className="ink" disabled={busy}>
-          {join ? "Create my account →" : "Sign in →"}
+          {busy
+            ? join
+              ? "Creating account…"
+              : "Signing in…"
+            : join
+              ? "Create my account →"
+              : "Sign in →"}
         </button>
         {invite && now < LOCK ? (
-          <button className="link" type="button" onClick={() => setJoin(!join)}>
+          <button
+            className="link"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              clearError();
+              setJoin(!join);
+            }}
+          >
             {join ? "Already joined? Sign in" : "Join with this invite"}
           </button>
         ) : (
@@ -860,9 +875,12 @@ export default function League() {
   const [initialSound, setSound] = useState(false);
   const [s, set] = useState(null),
     [busy, setBusy] = useState(false),
-    [error, warn] = useState(""),
+    [actionError, warn] = useState(""),
+    [readError, setReadError] = useState(""),
+    [catalogError, setCatalogError] = useState(""),
     [now, tick] = useState(Date.now),
     [catalog, load] = useState([]);
+  const error = actionError || readError || catalogError;
   const clock = useRef(0),
     working = useRef(null);
   async function send(action, data = {}, quiet = false) {
@@ -873,7 +891,10 @@ export default function League() {
     }
     const current = { quiet, controller: new AbortController() };
     working.current = current;
-    if (!quiet) setBusy(true);
+    if (!quiet) {
+      setBusy(true);
+      warn("");
+    }
     try {
       const next = await request(
         action,
@@ -886,13 +907,20 @@ export default function League() {
       clock.current = next.now - Date.now();
       tick(next.now);
       set(next);
-      warn("");
+      setReadError("");
+      if (next.name !== s?.name) warn("");
       return true;
     } catch (e) {
       if (working.current !== current) return false;
-      warn(
-        e.name === "AbortError"
-          ? "Connection timed out. Check your saved picks before trying again."
+      const report = quiet ? setReadError : warn;
+      const disconnected = e.name === "AbortError" || e instanceof TypeError;
+      report(
+        disconnected
+          ? action === "join"
+            ? "Couldn’t confirm registration. Try signing in with the same name and password."
+            : quiet || action === "login"
+              ? "Connection lost. Please try again."
+              : "Couldn’t confirm the change. Reload to check what was saved."
           : e.message,
       );
       return false;
@@ -918,17 +946,21 @@ export default function League() {
           (p) => p.name === s.name && p.slots.some((slot) => !slot.pick),
         )));
   useEffect(() => {
+    setCatalogError("");
     if (!needsCatalog || catalog.length) return;
     let stopped = false,
       timer;
     const fetchCatalog = () =>
       request("symbols")
         .then((items) => {
-          if (!stopped) load(items);
+          if (!stopped) {
+            load(items);
+            setCatalogError("");
+          }
         })
         .catch(() => {
           if (stopped) return;
-          warn("Couldn’t load tickers. Retrying…");
+          setCatalogError("Couldn’t load tickers. Retrying…");
           timer = setTimeout(fetchCatalog, 5000);
         });
     fetchCatalog();
@@ -938,7 +970,7 @@ export default function League() {
     };
   }, [needsCatalog, catalog.length]);
   useEffect(() => {
-    if (!s?.name && (s || !error)) return;
+    if (!s?.name && (s || !readError)) return;
     const boundary = [
       LOCK,
       REVEAL,
@@ -954,7 +986,7 @@ export default function League() {
     let timer = setTimeout(
       refresh,
       Math.min(
-        error ? 5000 : s?.draft && s.now < FILL_END ? 15000 : 180000,
+        readError ? 5000 : s?.draft && s.now < FILL_END ? 15000 : 180000,
         Math.max(
           500,
           (boundary || Infinity) - (Date.now() + clock.current) + 100,
@@ -970,7 +1002,7 @@ export default function League() {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [s, busy, error]);
+  }, [s, busy, readError]);
   return (
     <div className="league shell">
       <header>
@@ -991,7 +1023,7 @@ export default function League() {
           )}
         </nav>
       </header>
-      {error && (
+      {error && (!s || s.name) && (
         <div role="alert">
           {error} <button onClick={() => location.reload()}>Reload</button>
         </div>
@@ -1000,7 +1032,7 @@ export default function League() {
         {!s ? (
           <p>Opening the league…</p>
         ) : !s.name ? (
-          <SignIn {...{ send, busy, now }} />
+          <SignIn {...{ send, busy, now, error }} clearError={() => warn("")} />
         ) : s.now < LOCK ? (
           <ListEditor {...{ s, send, busy, catalog }} />
         ) : !s.draft ? (

@@ -28,9 +28,20 @@ const newKey = () => randomBytes(18).toString("hex");
 const statePath = "2027/league.json",
   catalogPath = "2027/symbols.json";
 async function read(path) {
-  const file = await get(path, { access: "private", useCache: false });
+  // Compression can turn the storage ETag into W/"…" once the league
+  // grows. Only the original representation's strong tag works with ifMatch.
+  const file = await get(path, {
+    access: "private",
+    useCache: false,
+    headers: { "Accept-Encoding": "identity" },
+  });
   if (!file) return null;
-  return { etag: file.blob.etag, data: await new Response(file.stream).json() };
+  const { etag } = file.blob;
+  if (!etag || etag.startsWith("W/")) {
+    await file.stream.cancel();
+    throw Error("Missing strong storage version");
+  }
+  return { etag, data: await new Response(file.stream).json() };
 }
 async function write(path, data, etag) {
   await put(path, JSON.stringify(data), {
@@ -261,7 +272,7 @@ export async function handleLeague(
           );
           catalog ??= new Set((await read(catalogPath))?.data.map((t) => t[0]));
           check(
-            catalog.size,
+            catalog?.size,
             "Ticker directory is updating. Try again shortly.",
           );
           if (b.action === "fill") {
@@ -325,9 +336,10 @@ export async function handleLeague(
       }
       return res.json(view(s, user, now));
     }
-    return res
-      .status(409)
-      .json({ error: "Another player just saved. Please try again." });
+    console.error("League write retries exhausted");
+    return res.status(409).json({
+      error: "Couldn’t save your change. Please try again.",
+    });
   } catch (e) {
     if (e instanceof RuleError)
       return res.status(400).json({ error: e.message });
