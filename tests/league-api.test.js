@@ -25,6 +25,7 @@ function league() {
     now: LOCK - 1000,
     version: 1,
     conflicts: 0,
+    backups: new Map(),
     state: {
       players: names.map((name) => ({
         name,
@@ -39,11 +40,15 @@ function league() {
   };
   const store = {
     clock: () => db.now,
+    async snapshot(key, data) {
+      if (db.failBackup) throw Error("offline");
+      if (!db.backups.has(key)) db.backups.set(key, JSON.parse(data));
+    },
     pause: async () => {},
     async read(path) {
       if (path.endsWith("symbols.json")) {
         db.onCatalog?.();
-        return { data: tickers.map((t) => [t]) };
+        return { data: db.directory || tickers.map((t) => [t]) };
       }
       return { etag: String(db.version), data: structuredClone(db.state) };
     },
@@ -81,7 +86,9 @@ function league() {
     };
     const res = {
       code: 200,
-      setHeader() {},
+      setHeader(k, v) {
+        if (k === "Set-Cookie") db.cookie = v;
+      },
       status(code) {
         this.code = code;
         return this;
@@ -286,4 +293,116 @@ test("competing registrations for a single name produce one account and login st
     (await db.call("new", "join", { ...credentials, name: "New" })).code,
     400,
   );
+});
+
+test("owner-only resets are private, expire, replace old codes, and revoke prior sessions without losing lists", async () => {
+  const db = league();
+  db.now = LOCK - 3600000;
+  db.state.adminId = db.state.players[0].id;
+  const [owner, player] = names;
+  const issue = () => db.call(owner, "issueReset", { player });
+  const redeem = (code) =>
+    db.call("guest", "recover", { code, password: "a fresh password" });
+  assert.equal(
+    (await db.call(player, "issueReset", { player: owner })).code,
+    400,
+  );
+  assert.equal((await db.call(owner, "leave")).code, 400);
+  assert.equal(
+    (await db.call(owner, "issueReset", { player: owner })).code,
+    400,
+  );
+  const old = (await issue()).body.resetCode;
+  assert.ok(old && !JSON.stringify(db.state).includes(old));
+  const newer = (await issue()).body.resetCode;
+  assert.equal((await redeem(old)).code, 400);
+  db.now += 30 * 60000;
+  assert.equal((await redeem(newer)).code, 400);
+  const code = (await issue()).body.resetCode;
+  assert.equal((await db.call(owner, "read")).body.resetCode, undefined);
+  assert.equal((await db.call(player, "read")).body.admin, false);
+  const results = await Promise.all([redeem(code), redeem(code)]);
+  assert.deepEqual(results.map((r) => r.code).sort(), [200, 400]);
+  const ok = results.find((r) => r.code === 200);
+  assert.equal(ok.body.name, player);
+  assert.deepEqual(ok.body.list, list);
+  assert.equal((await db.call(player, "read")).body.name, undefined);
+  assert.equal(
+    (
+      await db.call("guest", "login", {
+        name: player,
+        password: "a fresh password",
+      })
+    ).code,
+    200,
+  );
+  assert.equal((await redeem(code)).code, 400);
+});
+
+test("old sessions get season-long cookies, with daily snapshots and a fresh pre-draw snapshot", async () => {
+  const db = league();
+  await db.call(names[0], "read");
+  assert.ok(Number(db.cookie.match(/Max-Age=(\d+)/)[1]) > 365 * 86400);
+  assert.match(db.cookie, /HttpOnly; Secure; SameSite=Lax/);
+  await db.call("job", "job");
+  await db.call(names[0], "save", { list: [...list, "X"] });
+  await db.call("job", "job");
+  assert.equal(db.backups.size, 1);
+  assert.equal(db.backups.get("daily/2027-01-02").players[0].list.length, 10);
+  db.now = LOCK;
+  await db.all("read");
+  assert.equal(db.backups.size, 2);
+  const snapshot = [...db.backups.values()][1];
+  assert.equal(snapshot.players[0].list.length, 11);
+  assert.equal(snapshot.draft, undefined);
+  db.now += 86400000;
+  await db.call("job", "job");
+  assert.deepEqual(db.backups.get("daily/2027-01-03").draft, db.state.draft);
+  for (const w of WINDOWS) {
+    db.state.market = { dates: [BASE, w.prior], quotes: {} };
+    db.now = w.lock;
+    await db.call(names[0], "read");
+    const backup = [...db.backups].find(([k]) =>
+      k.startsWith("before-" + w.date + "/"),
+    )[1];
+    assert.equal(backup.trades[w.date], undefined);
+    assert.deepEqual(db.state.trades[w.date], []);
+  }
+});
+
+test("a failed backup leaves the live draft uncommitted and retryable", async (t) => {
+  const db = league();
+  db.failBackup = true;
+  db.now = LOCK;
+  t.mock.method(console, "error", () => {});
+  assert.equal((await db.call(names[0], "read")).code, 503);
+  assert.equal(db.state.draft, undefined);
+  db.failBackup = false;
+  assert.equal((await db.call(names[0], "read")).code, 200);
+  assert.equal(db.state.draft.picks.length, 100);
+});
+
+test("retired tickers disappear from search and allocation, while saved rankings remain editable", async () => {
+  const db = league();
+  db.directory = tickers.map((t) => [
+    t,
+    "Company",
+    "Stock",
+    t === "A" ? "retired" : null,
+  ]);
+  assert.ok(
+    !(await db.call(names[0], "symbols")).body.some((t) => t[0] === "A"),
+  );
+  assert.equal(
+    (await db.call(names[0], "save", { list: ["-A", ...list.slice(1)] })).code,
+    400,
+  );
+  assert.equal(
+    (await db.call(names[0], "save", { list: [...list, "X"] })).code,
+    200,
+  );
+  db.now = LOCK;
+  await db.call(names[0], "read");
+  assert.equal(db.state.draft.order.length, 20);
+  assert.ok(!db.state.draft.picks.some((p) => p.pick === "A"));
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LOCK,
   REVEAL,
@@ -76,6 +76,15 @@ function Rules() {
         It has no rank and does not reserve a pick.
       </p>
       <p>
+        <b>Missing prices, delistings and acquisitions.</b> A slot keeps its
+        last verified value while we retry. After five consecutive trading
+        sessions without a usable price it becomes cash until a reshuffle.
+        Without an entry price, the full stake stays in cash. We use the last
+        quoted close, with no merger payout or replacement shares. A widespread
+        outage pauses conversions. Unresolved year-end quotes settle on January
+        6 using the same rule.
+      </p>
+      <p>
         <b>
           {new Intl.ListFormat("en-GB").format(
             WINDOWS.map((w) => displayDate(w.date, { month: "long" })),
@@ -102,6 +111,7 @@ function Rules() {
   );
 }
 function SignIn({ send, busy, now, error, clearError }) {
+  const [recover, setRecover] = useState(false);
   const [join, setJoin] = useState(!!location.hash && !!invite && now < LOCK);
   return (
     <section className="entry">
@@ -126,65 +136,108 @@ function SignIn({ send, busy, now, error, clearError }) {
         onSubmit={(e) => {
           e.preventDefault();
           const fields = Object.fromEntries(new FormData(e.target));
-          send(join ? "join" : "login", {
+          send(recover ? "recover" : join ? "join" : "login", {
             ...fields,
-            invite: join ? invite : undefined,
+            invite: !recover && join ? invite : undefined,
           });
         }}
       >
-        <h2>{join ? "Join the draft" : "Player sign-in"}</h2>
+        <h2>
+          {recover
+            ? "Reset password"
+            : join
+              ? "Join the draft"
+              : "Player sign-in"}
+        </h2>
+        {recover ? (
+          <>
+            <p>
+              Message the league admin privately with your player name. Paste
+              the one-time code here within 30 minutes.
+            </p>
+            <label>
+              Reset code
+              <input
+                name="code"
+                autoComplete="one-time-code"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+              />
+            </label>
+          </>
+        ) : (
+          <label>
+            Player name
+            <input
+              name="name"
+              required
+              maxLength={22}
+              placeholder={join ? "Choose a name" : "Your name"}
+              autoComplete="username"
+            />
+          </label>
+        )}
         <label>
-          Player name
+          {recover ? "New password" : "Password"}
           <input
-            name="name"
-            required
-            maxLength={22}
-            placeholder={join ? "Choose a name" : "Your name"}
-            autoComplete="username"
-          />
-        </label>
-        <label>
-          Password
-          <input
+            key={recover ? "new" : "normal"}
             name="password"
             type="password"
             minLength={8}
             maxLength={128}
             required
             placeholder="At least 8 characters"
-            autoComplete={join ? "new-password" : "current-password"}
+            autoComplete={join || recover ? "new-password" : "current-password"}
           />
         </label>
         {error && <div role="alert">{error}</div>}
         <button className="ink" disabled={busy}>
-          {busy
-            ? join
-              ? "Creating account…"
-              : "Signing in…"
-            : join
-              ? "Create my account →"
-              : "Sign in →"}
+          {recover
+            ? busy
+              ? "Resetting…"
+              : "Set password & sign in →"
+            : busy
+              ? join
+                ? "Creating account…"
+                : "Signing in…"
+              : join
+                ? "Create my account →"
+                : "Sign in →"}
         </button>
-        {invite && now < LOCK ? (
-          <button
-            className="link"
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              clearError();
-              setJoin(!join);
-            }}
-          >
-            {join ? "Already joined? Sign in" : "Join with this invite"}
-          </button>
-        ) : (
-          <p>
-            {now < LOCK
-              ? "New player? Open the private link from the group chat."
-              : "Registration has closed."}
-          </p>
-        )}
-        {join && (
+        <button
+          type="button"
+          className="link"
+          disabled={busy}
+          onClick={() => {
+            clearError();
+            if (recover) setJoin(false);
+            setRecover(!recover);
+          }}
+        >
+          {recover ? "Back to sign-in" : "Forgot password?"}
+        </button>
+        {!recover &&
+          (invite && now < LOCK ? (
+            <button
+              className="link"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                clearError();
+                setJoin(!join);
+              }}
+            >
+              {join ? "Already joined? Sign in" : "Join with this invite"}
+            </button>
+          ) : (
+            <p>
+              {now < LOCK
+                ? "New player? Open the private link from the group chat."
+                : "Registration has closed."}
+            </p>
+          ))}
+        {!recover && join && (
           <p>
             Save your password. You’ll need it to sign in on another device.
           </p>
@@ -268,7 +321,99 @@ function Search({ catalog, selected, occupied = [], add, busy }) {
     </div>
   );
 }
-function ListEditor({ s, send, busy, catalog }) {
+function Admin({ s, send, busy, now }) {
+  const [player, select] = useState("");
+  const [issued, setIssued] = useState(null);
+  const [copied, mark] = useState(false);
+  const visible = issued && now < issued.until && player === issued.player;
+  return (
+    <details
+      className="rules admin"
+      onToggle={(e) => {
+        if (!e.currentTarget.open) setIssued(null);
+      }}
+    >
+      <summary>Admin · Password resets</summary>
+      <p>
+        Confirm who’s asking in a private chat. A new code replaces the old one.
+        Using it signs the player out on other devices and keeps their picks.
+      </p>
+      <label>
+        Player
+        <select
+          disabled={busy}
+          value={player}
+          onChange={(e) => {
+            select(e.target.value);
+            setIssued(null);
+          }}
+        >
+          <option value="">Select a player</option>
+          {s.roster
+            .filter((p) => p.name !== s.name)
+            .map((p) => (
+              <option key={p.name}>{p.name}</option>
+            ))}
+        </select>
+      </label>
+      <button
+        className="ink"
+        disabled={busy || !player}
+        onClick={async () => {
+          setIssued(null);
+          mark(false);
+          const code = await send("issueReset", { player });
+          if (code) setIssued({ code, player, until: now + 30 * 60000 });
+        }}
+      >
+        Generate reset code
+      </button>
+      {visible && (
+        <div>
+          <p>
+            Send only to <b>{player}</b>. Valid once for 30 minutes. Go to Sign
+            in → Forgot password?
+          </p>
+          <input
+            aria-label="One-time reset code"
+            readOnly
+            value={issued.code}
+            onFocus={(e) => e.target.select()}
+          />
+          <button
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(issued.code);
+                mark(true);
+              } catch {
+                mark("manual");
+              }
+            }}
+          >
+            {copied === "manual"
+              ? "Select and copy the code above"
+              : copied
+                ? "Copied"
+                : "Copy code"}
+          </button>
+        </div>
+      )}
+    </details>
+  );
+}
+function ListEditor({ s, send, busy, catalog, now }) {
+  const remaining = Math.max(0, Math.ceil((LOCK - now) / 1000));
+  const digits = (n) => String(n).padStart(2, "0");
+  const countdown =
+    (remaining >= 86400 ? Math.floor(remaining / 86400) + "d " : "") +
+    [
+      Math.floor(remaining / 3600) % 24,
+      Math.floor(remaining / 60) % 60,
+      remaining % 60,
+    ]
+      .map(digits)
+      .join(":");
+  busy = busy || !remaining;
   const save = (list) => send("save", { list, revision: s.revision });
   const move = (i, d) => {
     const a = s.list.slice();
@@ -276,10 +421,40 @@ function ListEditor({ s, send, busy, catalog }) {
     save(a);
   };
   const n = s.list.length;
+  const listed = useMemo(() => new Set(catalog.map((t) => t[0])), [catalog]);
+  const unlisted = catalog.length
+    ? s.list.map(symbol).filter((t) => !listed.has(t))
+    : [];
   return (
     <>
       <small>January 2 · 13:00 Berlin deadline</small>
       <h1>Your draft list</h1>
+      <div className={"qualification " + (n >= 10 ? "eligible" : "")}>
+        <div>
+          <b>
+            {n >= 10
+              ? "✓ Qualified for the draft"
+              : remaining
+                ? "Not qualified yet"
+                : "Below the 10-pick minimum"}
+          </b>
+          <div>
+            {n >= 10
+              ? n + " picks saved · No need to attend"
+              : n + " saved · " + (10 - n) + " more to qualify"}
+          </div>
+        </div>
+        <div>
+          <small>{remaining ? "Time left" : "Deadline"}</small>
+          <strong role="timer">{remaining ? countdown : "Locked"}</strong>
+        </div>
+      </div>
+      {unlisted.length > 0 && (
+        <p role="status">
+          No longer listed · {unlisted.join(", ")}. Replace these if you can.
+          They count toward qualification but will be skipped in the draw.
+        </p>
+      )}
       <p>
         Choose Long or Short, then rank your picks with the arrows. Your list is
         private. Each turn takes your highest available pick.
@@ -289,11 +464,13 @@ function ListEditor({ s, send, busy, catalog }) {
           <div className="between">
             <h2>{n}/15 picks</h2>
             <span role="status" className={n >= 10 ? "positive" : ""}>
-              {busy
-                ? "Saving…"
-                : n >= 10
-                  ? "✓ Saved · Ready for draft"
-                  : (n ? "Saved · " : "") + (10 - n) + " more to qualify"}
+              {!remaining
+                ? "Lists locked"
+                : busy
+                  ? "Saving…"
+                  : n >= 10
+                    ? "✓ Saved · Ready for draft"
+                    : (n ? "Saved · " : "") + (10 - n) + " more to qualify"}
             </span>
           </div>
           <div className="ticks">
@@ -806,7 +983,15 @@ function Season({ s, now, catalog, send, busy, clock, initialSound }) {
             <div className="line" key={i}>
               <Pick pick={v.pick} />
               <span>
-                {v.closed ? "Wiped out" : displayDate(v.date) + " entry"}
+                {v.closed
+                  ? "Wiped out"
+                  : v.cashExit
+                    ? label(v.cashExit.pick) +
+                      " → cash · " +
+                      displayDate(v.cashExit.date)
+                    : v.pick
+                      ? displayDate(v.date) + " entry"
+                      : "Unfilled"}
               </span>
               <b>{money(v.value)}</b>
               <span className={v.value < v.amount ? "negative" : "positive"}>
@@ -906,10 +1091,11 @@ export default function League() {
         history.replaceState(null, "", location.pathname);
       clock.current = next.now - Date.now();
       tick(next.now);
-      set(next);
+      const { resetCode, ...view } = next;
+      set(view);
       setReadError("");
       if (next.name !== s?.name) warn("");
-      return true;
+      return action === "issueReset" ? resetCode : true;
     } catch (e) {
       if (working.current !== current) return false;
       const report = quiet ? setReadError : warn;
@@ -918,9 +1104,13 @@ export default function League() {
         disconnected
           ? action === "join"
             ? "Couldn’t confirm registration. Try signing in with the same name and password."
-            : quiet || action === "login"
-              ? "Connection lost. Please try again."
-              : "Couldn’t confirm the change. Reload to check what was saved."
+            : action === "issueReset"
+              ? "Couldn’t confirm the code. Generate a new one."
+              : action === "recover"
+                ? "Couldn’t confirm the reset. Try signing in with your new password."
+                : quiet || action === "login"
+                  ? "Connection lost. Please try again."
+                  : "Couldn’t confirm the change. Reload to check what was saved."
           : e.message,
       );
       return false;
@@ -1034,7 +1224,7 @@ export default function League() {
         ) : !s.name ? (
           <SignIn {...{ send, busy, now, error }} clearError={() => warn("")} />
         ) : s.now < LOCK ? (
-          <ListEditor {...{ s, send, busy, catalog }} />
+          <ListEditor {...{ s, send, busy, catalog, now }} />
         ) : !s.draft ? (
           <>
             <small>January 2 · 17:00 Berlin</small>
@@ -1078,11 +1268,12 @@ export default function League() {
           />
         )}
       </main>
+      {s?.admin && <Admin key={s.name} {...{ s, send, busy, now }} />}
       <Rules />
       <footer>
         Portfolio Royale · 2027 {s?.name && " · " + s.name} · USD · Paper
         portfolios
-        {s?.name && s.now < LOCK && (
+        {s?.name && !s.admin && s.now < LOCK && (
           <button
             className="plain"
             onClick={() => {

@@ -14,7 +14,8 @@ export function check(ok, msg) {
   if (!ok) throw new RuleError(msg);
 }
 
-export function draw(players, rand = randomInt) {
+export function draw(players, rand = randomInt, retired = []) {
+  const excluded = new Set(retired);
   const order = players.filter((p) => p.list.length >= 10).map((p) => p.name);
   for (let i = order.length - 1; i > 0; i--) {
     const j = rand(i + 1);
@@ -25,7 +26,8 @@ export function draw(players, rand = randomInt) {
   for (let round = 1; round <= 5; round++) {
     for (const name of round % 2 ? order : [...order].reverse()) {
       const list = players.find((p) => p.name === name).list;
-      const pick = list.find((p) => !taken.has(p)) || null;
+      const pick =
+        list.find((p) => !taken.has(p) && !excluded.has(symbol(p))) || null;
       if (pick) taken.add(pick);
       picks.push({ name, round, pick });
     }
@@ -162,7 +164,15 @@ const slot = (pick, amount, entry, date) => ({
 
 // Recompute on a single split-adjusted basis. Trades persist as slot changes,
 // so neither a split nor a new closing price can ever rerun a claim contest.
-export function score(state, { closures, delayed } = {}) {
+const missingLimit = 5;
+const exitKey = (name, i, s) => JSON.stringify([name, i, s.date, s.pick]);
+function cashOut(slot, exit) {
+  slot.cashExit = exit;
+  slot.value = exit.value;
+  slot.pick = null;
+}
+
+export function score(state, { closures, delayed, exits, now } = {}) {
   const { order } = state.draft;
   const picks = startingPicks(state);
   const { quotes = {}, dates = [] } = state.market || {};
@@ -180,7 +190,12 @@ export function score(state, { closures, delayed } = {}) {
       for (const [i, s] of player.slots.entries()) {
         const close = price(s.pick, date);
         if (!s.pick || s.value === 0) continue;
-        if (!close) delayed?.add(symbol(s.pick));
+        // A confirmed cash conversion must survive backfilled quotes and splits.
+        const exit = state.cashExits?.[exitKey(player.name, i, s)];
+        if (exit && exit.date === date) {
+          cashOut(s, exit);
+          continue;
+        }
         const key = s.pick.startsWith("-")
           ? JSON.stringify([player.name, i, s.date, s.pick])
           : null;
@@ -199,6 +214,11 @@ export function score(state, { closures, delayed } = {}) {
           0,
           s.amount * (s.pick.startsWith("-") ? 2 - ratio : ratio),
         );
+        if (s.value === 0 && exit) {
+          // A correction must not turn a settled cash exit into an earlier short wipeout.
+          s.value = exit.value;
+          continue;
+        }
         if (s.value === 0) {
           if (closures && key) closures[key] = date;
           s.closed = date;
@@ -224,7 +244,7 @@ export function score(state, { closures, delayed } = {}) {
         );
         replaced.add(id);
         if (old.value <= 0) continue;
-        if (!price(trade.pick, date)) delayed?.add(symbol(trade.pick));
+
         trades[date].push({
           ...trade,
           from: old.pick,
@@ -239,6 +259,41 @@ export function score(state, { closures, delayed } = {}) {
       }
       const held = new Set();
       for (const player of players) checkHoldings(player.slots, held);
+    }
+    if (delayed && date === dates.at(-1)) {
+      // Only current positions can still be waiting for a price. Count
+      // exchange sessions, never scheduler attempts, holidays or weekends.
+      const missing = [];
+      const live = new Set();
+      for (const player of players)
+        for (const [i, s] of player.slots.entries()) {
+          if (!s.pick) continue;
+          live.add(symbol(s.pick));
+          if (!s.entry || !price(s.pick, date)) missing.push({ player, i, s });
+        }
+      const affected = new Set(missing.map(({ s }) => symbol(s.pick)));
+      const outage = affected.size >= 3 && affected.size * 2 > live.size;
+      for (const { player, i, s } of missing) {
+        const last = dates.slice(-missingLimit);
+        const expired =
+          last.length === missingLimit &&
+          last[0] >= s.date &&
+          (!s.entry || last.every((d) => !price(s.pick, d)));
+        const finalGrace =
+          date === END && now >= Date.parse("2028-01-06T00:00:00Z");
+        if (!exits || outage || (!expired && !finalGrace)) {
+          delayed.add(symbol(s.pick));
+          continue;
+        }
+        const exit = {
+          date,
+          pick: s.pick,
+          value: cents(s.value),
+          missingEntry: !s.entry,
+        };
+        exits[exitKey(player.name, i, s)] = exit;
+        cashOut(s, exit);
+      }
     }
     points.push({
       date,
@@ -283,6 +338,7 @@ export function resolve(state, w, board) {
       if (
         !request ||
         taken.has(request.pick) ||
+        state.retired?.includes(symbol(request.pick)) ||
         !slots[request.index]?.value ||
         reserved.has(symbol(request.pick)) ||
         slots.some(
@@ -303,7 +359,7 @@ export function resolve(state, w, board) {
 
 export function advance(state, now) {
   if (now < LOCK) return;
-  state.draft ??= draw(state.players);
+  state.draft ??= draw(state.players, randomInt, state.retired);
   for (const w of WINDOWS) {
     if (
       now < w.lock ||
@@ -373,7 +429,9 @@ export function acceptMarket(state, market, now, cutoff) {
   // claim should never block later scores, even if it is delisted.
   const delayed = new Set();
   const closures = { ...state.closures };
-  score(state, { closures, delayed });
+  const exits = { ...state.cashExits };
+  score(state, { closures, delayed, exits, now });
+  state.cashExits = exits;
   state.closures = closures;
   state.market.delayed = [...delayed];
 }

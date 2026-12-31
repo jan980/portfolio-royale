@@ -465,3 +465,93 @@ test("200 seeded seasons with overlapping lists, cash claims and competing reque
     }
   }
 });
+
+test("five consecutive missed closes turn a long or short into cash once, even after a backfill", () => {
+  const s = state([person("Player", ["A", "-B", ...choices.slice(2)])]);
+  const dates = [
+    BASE,
+    "2027-01-04",
+    "2027-01-05",
+    "2027-01-06",
+    "2027-01-07",
+    "2027-01-08",
+    "2027-01-11",
+  ];
+  const update = (dates) => {
+    const m = sample(dates, { A: [100, 125], B: [100, 110] });
+    for (const d of dates.slice(2))
+      for (const t of ["A", "B"]) delete m.quotes[t][d];
+    acceptMarket(s, m, Date.parse(dates.at(-1)), dates.at(-1));
+  };
+  for (let i = 0; i < 6; i++) update(dates.slice(0, -1));
+  assert.deepEqual(s.market.delayed, ["A", "B"]);
+  assert.equal(score(s).board[0].slots[0].pick, "A");
+  update(dates);
+  assert.deepEqual(s.market.delayed, []);
+  for (let i = 0; i < 2; i++) {
+    const [a, b] = score(s).board[0].slots;
+    assert.equal(a.pick, null);
+    assert.equal(a.value, 25000);
+    assert.equal(b.value, 18000);
+    assert.equal(b.cashExit.pick, "-B");
+    acceptMarket(
+      s,
+      sample(dates, { A: [100, 125], B: [100, 215] }),
+      Date.parse(dates.at(-1)),
+      dates.at(-1),
+    );
+  }
+  validateChanges(
+    ["K", null, null, null, null],
+    score(s).board,
+    "Player",
+    catalog,
+  );
+});
+
+test("a replacement without an entry close gets exactly its old slot value in cash", () => {
+  const w = WINDOWS[0],
+    s = state([person("Player")]);
+  s.players[0].changes[w.date] = ["K"];
+  const dates = [
+    BASE,
+    w.prior,
+    w.date,
+    "2027-04-12",
+    "2027-04-13",
+    "2027-04-14",
+    "2027-04-15",
+  ];
+  const market = sample(dates, { A: [100, 110, 130] });
+  delete market.quotes.K[w.date];
+  acceptMarket(s, market, Date.parse(dates.at(-1)), dates.at(-1));
+  const slot = score(s).board[0].slots[0];
+  assert.equal(slot.pick, null);
+  assert.equal(slot.cashExit.missingEntry, true);
+  assert.equal(slot.value, 26000);
+  assert.deepEqual(s.market.delayed, []);
+});
+test("a broad provider outage leaves values provisional and an isolated last-day gap has a grace period", () => {
+  const s = state([person("Player")]);
+  const dates = [
+    BASE,
+    ...WINDOWS.flatMap((w) => [w.prior, w.date]),
+    "2027-12-27",
+    "2027-12-28",
+    "2027-12-29",
+    "2027-12-30",
+    "2027-12-31",
+  ];
+  const partial = sample(dates);
+  for (const ticker of ["A", "B", "C"]) delete partial.quotes[ticker];
+  acceptMarket(s, partial, Date.parse("2028-01-05"), dates.at(-1));
+  assert.equal(s.market.delayed.length, 3);
+  assert.equal(Object.keys(s.cashExits).length, 0);
+  const market = sample(dates);
+  delete market.quotes.A["2027-12-31"];
+  acceptMarket(s, market, Date.parse("2028-01-05"), dates.at(-1));
+  assert.deepEqual(s.market.delayed, ["A"]);
+  acceptMarket(s, market, Date.parse("2028-01-06"), dates.at(-1));
+  assert.deepEqual(s.market.delayed, []);
+  assert.equal(score(s).board[0].slots[0].cashExit.value, 20000);
+});

@@ -472,3 +472,51 @@
   margin-top: 8px;
   font-size: 14px;
 }
+
+.league .qualification {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  margin: 20px 0;
+  background: #fff0d6;
+  color: #784610;
+  border-radius: 14px;
+}
+.league .qualification.eligible {
+  background: #e2f1e7;
+  color: var(--green);
+}
+.league .qualification small {
+  color: inherit;
+}
+.league .qualification strong {
+  display: block;
+  font-size: 22px;
+  line-height: 1.2;
+}
+.league .admin select,
+.league .admin input {
+  display: block;
+  font: inherit;
+  font-size: 16px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: white;
+  color: #1c1b19;
+  width: 100%;
+  max-width: 440px;
+  margin: 6px 0 12px;
+}
+@media (max-width: 520px) {
+  .league .qualification {
+    padding: 14px;
+    font-size: 13px;
+  }
+  .league .qualification strong {
+    font-size: 17px;
+  }
+}

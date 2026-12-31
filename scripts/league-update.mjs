@@ -145,10 +145,17 @@ if (smoke) {
   );
 } else {
   const job = await post("job");
-  if (!job.catalog || process.argv.includes("--directory")) {
+  // Do not let a directory outage block a market refresh.
+  try {
     const items = await directory();
     await post("catalog", { items });
     console.log("Directory ready:", items.length);
+  } catch (e) {
+    if (!job.catalog) throw e;
+    console.error(
+      "Directory refresh failed. Retaining last verified directory.",
+    );
+    process.exitCode = 1;
   }
   if (job.ready && (job.through !== END || job.delayed)) {
     const market = await prices(job.tickers, BASE, cutoff);

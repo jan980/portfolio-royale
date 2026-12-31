@@ -19,6 +19,8 @@ import {
   canFill,
   issueDate,
   END,
+  WINDOWS,
+  symbol,
 } from "../src/lib/rules.js";
 import { highlights } from "../server/highlights.js";
 import { latestEligibleDate } from "../src/lib/history.js";
@@ -51,6 +53,26 @@ async function write(path, data, etag) {
     ...(etag ? { ifMatch: etag } : { allowOverwrite: false }),
   });
 }
+// Same path for concurrent attempts on one revision. Never overwrite a backup.
+async function snapshot(key, original) {
+  const path = "2027/backups/" + key + ".json";
+  const valid = async () => {
+    const file = await read(path);
+    if (!file) return false;
+    if (
+      !Array.isArray(file.data?.players) ||
+      (!key.startsWith("daily/") && JSON.stringify(file.data) !== original)
+    )
+      throw Error("Invalid league backup");
+    return true;
+  };
+  if (await valid()) return;
+  try {
+    await write(path, JSON.parse(original));
+  } catch (e) {
+    if (!(await valid())) throw e;
+  }
+}
 const hash = (value) =>
   createHmac("sha256", process.env.LEAGUE_KEY).update(value).digest("hex");
 const same = (a, b) =>
@@ -65,6 +87,13 @@ const cookie = (token, seconds) =>
   seconds +
   "; HttpOnly; Secure; SameSite=Lax; Path=/";
 const sign = (id, until) => [id, until, hash(id + "." + until)].join(".");
+function playerCookie(user, now) {
+  const until = Math.max(
+    Date.parse("2028-01-15T00:00:00Z"),
+    now + 30 * 86400000,
+  );
+  return cookie(sign(user.id, until), Math.ceil((until - now) / 1000));
+}
 function session(req, players, now) {
   const token = req.headers.cookie?.match(
     /(?:^|; *)__Host-royale=([^;]+)/,
@@ -109,6 +138,7 @@ function view(s, user, now) {
   return {
     now,
     name: user.name,
+    admin: !!s.adminId && user.id === s.adminId,
     list: user.list,
     revision: user.revision,
     saved: user.saved,
@@ -134,13 +164,13 @@ function view(s, user, now) {
 }
 
 export default async function handler(req, res) {
-  return handleLeague(req, res, { read, write });
+  return handleLeague(req, res, { read, write, snapshot });
 }
 
 export async function handleLeague(
   req,
   res,
-  { read, write, clock = Date.now, pause = backoff },
+  { read, write, snapshot, clock = Date.now, pause = backoff },
 ) {
   res.setHeader("Cache-Control", "private, no-store");
   const b = req.body || {};
@@ -161,7 +191,22 @@ export async function handleLeague(
         "Incomplete ticker directory",
       );
       const old = await read(catalogPath);
-      await write(catalogPath, b.items, old?.etag);
+      const active = new Set(b.items.map((t) => t[0]));
+      const previous = old?.data || [];
+      const removed = previous.filter((t) => !active.has(t[0]));
+      check(
+        active.size === b.items.length &&
+          b.items.every((t) => t.length === 3 && typeof t[1] === "string") &&
+          ["SPY", "QQQ", "AMZN", "BRK-B"].every((t) => active.has(t)) &&
+          removed.filter((t) => !t[3]).length <= previous.length * 0.05,
+        "Unexpected ticker directory change",
+      );
+      // Keep an audit trail so existing rankings remain editable and verifiable.
+      const items = b.items.concat(
+        removed.map(([t, n, type]) => [t, n, type, "retired"]),
+      );
+      if (JSON.stringify(previous) !== JSON.stringify(items))
+        await write(catalogPath, items, old?.etag);
       return res.json({ count: b.items.length });
     }
     if (b.action === "logout") {
@@ -185,17 +230,33 @@ export async function handleLeague(
       const now = clock();
       const before = JSON.stringify(s);
       let user = session(req, s.players, now);
-      let setCookie;
-      if (!job && !user && !["join", "login"].includes(b.action)) {
+      let setCookie, resetCode;
+      const isAdmin = user && s.adminId && user.id === s.adminId;
+      if (!job && !user && !["join", "login", "recover"].includes(b.action)) {
         if (b.action === "read") return res.json({ now });
         throw new RuleError("Please sign in again.");
       }
-      const editing = ["save", "swap", "fill", "leave"].includes(b.action);
+      const editing = ["save", "swap", "fill", "leave", "issueReset"].includes(
+        b.action,
+      );
       if (!job && editing)
         check(
           b.expectedPlayer === user.name,
           "Account changed. Reload before editing.",
         );
+      if (job && b.action === "job") {
+        const date = new Intl.DateTimeFormat("sv-SE", {
+          timeZone: "Europe/Berlin",
+        }).format(now);
+        await snapshot("daily/" + date, before);
+      }
+      const drawing = !s.draft && now >= LOCK;
+      const pending = WINDOWS.filter((w) => now >= w.lock && !s.trades[w.date]);
+      if (drawing || pending.length) {
+        const directory = await read(catalogPath);
+        if (!directory?.data?.length) throw Error("Missing ticker directory");
+        s.retired = directory.data.filter((t) => t[3]).map((t) => t[0]);
+      }
       advance(s, now);
       if (job) {
         if (b.action === "market") {
@@ -205,6 +266,42 @@ export async function handleLeague(
           if (b.issue && /^2027-\d\d-\d\d$/.test(b.issue.date))
             s.issues[b.issue.date] ??= b.issue.links;
         } else check(b.action === "job", "Unknown update");
+      } else if (b.action === "issueReset") {
+        check(isAdmin, "Only the league admin can reset a password.");
+        const target = s.players.find((p) => p.name === b.player);
+        check(target && target !== user, "Choose another player.");
+        resetCode = newKey();
+        target.recovery = {
+          digest: hash(resetCode),
+          expires: now + 30 * 60000,
+        };
+      } else if (b.action === "recover") {
+        const code =
+          typeof b.code === "string" ? b.code.trim().toLowerCase() : "";
+        check(/^[0-9a-f]{36}$/.test(code), "Paste the complete reset code.");
+        user = s.players.find(
+          (p) =>
+            p.recovery?.expires > now && same(p.recovery.digest, hash(code)),
+        );
+        check(user, "Code expired or already used. Ask for a new one.");
+        check(
+          typeof b.password === "string" &&
+            b.password.length >= 8 &&
+            b.password.length <= 128,
+          "Use 8–128 characters for your password.",
+        );
+        const salt = newKey();
+        const pass = (await derive(b.password, salt, 64)).toString("hex");
+        check(
+          clock() < user.recovery.expires,
+          "Code expired. Ask for a new one.",
+        );
+        // Rotate the session identifier so every previously signed cookie stops working.
+        const owner = user.id === s.adminId;
+        Object.assign(user, { id: newKey(), salt, pass });
+        if (owner) s.adminId = user.id;
+        delete user.recovery;
+        setCookie = playerCookie(user, now);
       } else if (b.action === "join" || b.action === "login") {
         const name =
           typeof b.name === "string" ? b.name.trim().normalize("NFC") : "";
@@ -246,11 +343,11 @@ export async function handleLeague(
           ).toString("hex");
           check(user && same(pass, user.pass), "Check your name and password.");
         }
-        setCookie = cookie(sign(user.id, now + 90 * 86400000), 90 * 86400);
+        setCookie = playerCookie(user, now);
       } else if (b.action === "symbols") {
         const file = await read(catalogPath);
         check(file, "Ticker directory is updating. Try again shortly.");
-        return res.json(file.data);
+        return res.json(file.data.filter((t) => !t[3]));
       } else if (["save", "swap", "fill"].includes(b.action)) {
         const mutation = hash(
           JSON.stringify([
@@ -270,7 +367,11 @@ export async function handleLeague(
             user.revision === b.revision,
             "Your list changed on another device. Reload before editing.",
           );
-          catalog ??= new Set((await read(catalogPath))?.data.map((t) => t[0]));
+          catalog ??= new Set(
+            (await read(catalogPath))?.data
+              .filter((t) => !t[3])
+              .map((t) => t[0]),
+          );
           check(
             catalog?.size,
             "Ticker directory is updating. Try again shortly.",
@@ -279,7 +380,12 @@ export async function handleLeague(
             fillEmpty(s, user.name, b.pick, catalog, clock());
           } else if (b.action === "save") {
             check(now < LOCK, "Draft lists are locked.");
-            validateList(b.list, catalog);
+            // Preserve a previously saved retired pick only in its original direction.
+            const allowed = new Set(catalog);
+            for (const pick of user.list)
+              if (Array.isArray(b.list) && b.list.includes(pick))
+                allowed.add(symbol(pick));
+            validateList(b.list, allowed);
             user.list = b.list;
           } else {
             const w = activeWindow(clock());
@@ -292,12 +398,21 @@ export async function handleLeague(
           user.revision++;
         }
       } else if (b.action === "leave") {
+        check(!isAdmin, "The league admin cannot leave.");
         check(now < LOCK, "Registration has closed.");
         s.players = s.players.filter((p) => p !== user);
         user = null;
         setCookie = cookie("", 0);
       } else check(b.action === "read", "Unknown request.");
       if (before !== JSON.stringify(s)) {
+        if (drawing)
+          await snapshot("before-draft/" + hash(current.etag), before);
+        for (const w of pending)
+          if (s.trades[w.date])
+            await snapshot(
+              "before-" + w.date + "/" + hash(current.etag),
+              before,
+            );
         // The catalog read, registration hash or a conflicting save can
         // straddle a deadline. Verify the cutoff on every write attempt.
         const commitTime = clock();
@@ -322,6 +437,11 @@ export async function handleLeague(
           throw e;
         }
       }
+      if (!job && b.action === "read" && user) {
+        const updated = playerCookie(user, now);
+        if (!req.headers.cookie.split(/; */).includes(updated.split(";")[0]))
+          setCookie = updated;
+      }
       if (setCookie) res.setHeader("Set-Cookie", setCookie);
       if (job) {
         const directory = await read(catalogPath);
@@ -334,7 +454,10 @@ export async function handleLeague(
           catalog: !!directory,
         });
       }
-      return res.json(view(s, user, now));
+      return res.json({
+        ...view(s, user, now),
+        ...(resetCode ? { resetCode } : {}),
+      });
     }
     console.error("League write retries exhausted");
     return res.status(409).json({
