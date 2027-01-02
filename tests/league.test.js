@@ -42,8 +42,9 @@ const sample = (dates, moves = {}) => ({
 });
 
 test("Berlin deadlines and Saturday issues handle both clock changes", () => {
-  assert.equal(new Date(LOCK).toISOString(), "2027-01-02T12:00:00.000Z");
-  assert.equal(REVEAL - LOCK, 4 * 3600000);
+  assert.equal(new Date(LOCK).toISOString(), "2027-01-03T12:00:00.000Z");
+  assert.equal(new Date(REVEAL).toISOString(), "2027-01-03T14:00:00.000Z");
+  assert.equal(REVEAL - LOCK, 2 * 3600000);
   assert.deepEqual(
     WINDOWS.map((w) => w.prior),
     ["2027-04-08", "2027-07-08", "2027-10-07"],
@@ -178,7 +179,7 @@ test("empty slots open after the reveal only, with a firm Berlin cutoff", () => 
     Array.from({ length: 20 }, (_, i) => person("P" + i, choices.slice(0, 10))),
   );
   const end = revealEnd(s.draft);
-  assert.equal(new Date(end).toISOString(), "2027-01-02T16:14:40.000Z");
+  assert.equal(new Date(end).toISOString(), "2027-01-03T14:14:40.000Z");
   assert.equal(new Date(FILL_END).toISOString(), "2027-01-03T17:00:00.000Z");
   const draft = structuredClone(s.draft);
   const fill = (name, pick, now = end) =>

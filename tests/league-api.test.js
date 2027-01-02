@@ -110,6 +110,32 @@ function league() {
     );
   return db;
 }
+test("the old Saturday deadlines leave lists editable and Sunday results stay hidden until 15:00 Berlin", async () => {
+  const db = league();
+  for (const iso of ["2027-01-02T12:00Z", "2027-01-02T16:00Z"]) {
+    db.now = Date.parse(iso);
+    assert.equal((await db.call("job", "job")).body.ready, false);
+    assert.equal(db.state.draft, undefined);
+  }
+  db.now = LOCK - 1;
+  assert.equal(
+    (await db.call(names[0], "save", { list: [...list, "Z"] })).code,
+    200,
+  );
+  db.now = LOCK;
+  assert.notEqual(
+    (await db.call(names[1], "save", { list: [...list, "Z"] })).code,
+    200,
+  );
+  db.now = REVEAL - 1;
+  assert.equal((await db.call(names[0], "read")).body.draft, null);
+  assert.ok(db.state.draft);
+  db.now = REVEAL;
+  assert.deepEqual(
+    (await db.call(names[0], "read")).body.draft,
+    db.state.draft,
+  );
+});
 test("20 simultaneous edits survive contention and parallel draws agree without leaking private rankings", async () => {
   const db = league();
   const saved = await db.all("save", { list: [...list, "Z"] });
@@ -348,7 +374,7 @@ test("old sessions get season-long cookies, with daily snapshots and a fresh pre
   await db.call(names[0], "save", { list: [...list, "X"] });
   await db.call("job", "job");
   assert.equal(db.backups.size, 1);
-  assert.equal(db.backups.get("daily/2027-01-02").players[0].list.length, 10);
+  assert.equal(db.backups.get("daily/2027-01-03").players[0].list.length, 10);
   db.now = LOCK;
   await db.all("read");
   assert.equal(db.backups.size, 2);
@@ -357,7 +383,7 @@ test("old sessions get season-long cookies, with daily snapshots and a fresh pre
   assert.equal(snapshot.draft, undefined);
   db.now += 86400000;
   await db.call("job", "job");
-  assert.deepEqual(db.backups.get("daily/2027-01-03").draft, db.state.draft);
+  assert.deepEqual(db.backups.get("daily/2027-01-04").draft, db.state.draft);
   for (const w of WINDOWS) {
     db.state.market = { dates: [BASE, w.prior], quotes: {} };
     db.now = w.lock;

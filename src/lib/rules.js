@@ -1,7 +1,7 @@
 export const BASE = "2026-12-31";
 export const END = "2027-12-31";
-export const LOCK = Date.parse("2027-01-02T13:00:00+01:00");
-export const REVEAL = Date.parse("2027-01-02T17:00:00+01:00");
+export const LOCK = Date.parse("2027-01-03T13:00:00+01:00");
+export const REVEAL = Date.parse("2027-01-03T15:00:00+01:00");
 export const PACE = 8000;
 export const INTRO = 4000,
   LOT = 1000,

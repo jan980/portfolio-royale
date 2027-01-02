@@ -49,23 +49,34 @@ async function request(action, data = {}, controller = new AbortController()) {
     clearTimeout(timeout);
   }
 }
+const inBerlin = (time, options) =>
+  new Date(time).toLocaleString("en-GB", {
+    timeZone: "Europe/Berlin",
+    ...options,
+  });
+const dayLabel = (time, month = "long") =>
+  inBerlin(time, { month }) + " " + inBerlin(time, { day: "numeric" });
+const clockLabel = (time) =>
+  inBerlin(time, { hour: "2-digit", minute: "2-digit" });
+
 function Rules() {
   return (
     <details className="rules">
       <summary>House rules & key dates</summary>
       <p>
-        <b>January 2 · Berlin time.</b> Save 10–15 different tickers by 13:00.
-        Everyone with a valid list enters the random five-round snake draft.
-        Each turn takes your highest available choice. The order reverses every
-        round. The shared reveal starts at 17:00 with a reverse lottery, eight
-        seconds per pick and post-draft awards. Attendance is optional.
+        <b>{dayLabel(LOCK)} · Berlin time.</b> Save 10–15 different tickers by{" "}
+        {clockLabel(LOCK)}. Everyone with a valid list enters the random
+        five-round snake draft. Each turn takes your highest available choice.
+        The order reverses every round. The shared reveal starts at{" "}
+        {clockLabel(REVEAL)} with a reverse lottery, eight seconds per pick and
+        post-draft awards. Attendance is optional.
       </p>
       <p>
         <b>$100,000 each.</b> Five $20,000 slots. One long and one short per
         ticker across the league, held by different people. US-listed stocks and
         ETFs only. If your list runs out, fill empty slots after the reveal
-        until January 3 at 18:00 Berlin. First confirmed claim wins. Anything
-        unfilled stays cash until April.
+        until {dayLabel(FILL_END)} at {clockLabel(FILL_END)} Berlin. First
+        confirmed claim wins. Anything unfilled stays cash until April.
       </p>
       <p>
         <b>Scoring.</b> December 31, 2026 close through December 31, 2027 close.
@@ -123,8 +134,10 @@ function SignIn({ send, busy, now, error, clearError }) {
         </h1>
         <p>$100,000 in play. Go long or short on US stocks and ETFs.</p>
         <div className="dates">
-          <b>Jan 2</b>
-          <span>13:00 lists lock · 17:00 reveal</span>
+          <b>{dayLabel(LOCK, "short")}</b>
+          <span>
+            {clockLabel(LOCK)} lock · {clockLabel(REVEAL)} draft · Berlin
+          </span>
           <b>Apr / Jul / Oct</b>
           <span>Quarterly reshuffles</span>
           <b>Saturday</b>
@@ -427,7 +440,9 @@ function ListEditor({ s, send, busy, catalog, now }) {
     : [];
   return (
     <>
-      <small>January 2 · 13:00 Berlin deadline</small>
+      <small>
+        {dayLabel(LOCK)} · {clockLabel(LOCK)} Berlin deadline
+      </small>
       <h1>Your draft list</h1>
       <div className={"qualification " + (n >= 10 ? "eligible" : "")}>
         <div>
@@ -556,7 +571,7 @@ function Roster({ s }) {
         </div>
       ))}
       <p>
-        Jan 2 · 17:00 Berlin
+        {dayLabel(REVEAL, "short")} · {clockLabel(REVEAL)} Berlin
         <br />
         Watch the draw together or replay it later.
       </p>
@@ -573,7 +588,9 @@ function OpenSlots({ s, now, catalog, busy, send }) {
     .filter(Boolean);
   return (
     <aside>
-      <small>Until January 3 · 18:00 Berlin</small>
+      <small>
+        Until {dayLabel(FILL_END)} · {clockLabel(FILL_END)} Berlin
+      </small>
       <h2>
         {empty} open {empty === 1 ? "slot" : "slots"} · {money(20000 * empty)}
       </h2>
@@ -1227,7 +1244,9 @@ export default function League() {
           <ListEditor {...{ s, send, busy, catalog, now }} />
         ) : !s.draft ? (
           <>
-            <small>January 2 · 17:00 Berlin</small>
+            <small>
+              {dayLabel(REVEAL)} · {clockLabel(REVEAL)} Berlin
+            </small>
             <h1>
               {now >= REVEAL - 300000 && now < REVEAL
                 ? "Reveal in " +
@@ -1243,8 +1262,8 @@ export default function League() {
               {s.list.length >= 10
                 ? "You’re in."
                 : "You’re watching as a spectator."}{" "}
-              The reveal starts automatically at 17:00. You can replay it
-              anytime.
+              The reveal starts automatically at {clockLabel(REVEAL)}. You can
+              replay it anytime.
             </p>
             <button
               className="ink"
